@@ -1,0 +1,146 @@
+{
+  "siem_events": [
+    {
+      "event_id": "siem-101",
+      "source": "SIEM",
+      "asset_name": "prod-auth-db-01",
+      "asset_type": "DATABASE",
+      "ip_address": "10.0.1.45",
+      "criticality": "CRITICAL",
+      "vulnerability_title": "Unauthenticated PostgreSQL Remote Code Execution",
+      "cve_id": "CVE-2024-3008",
+      "severity": "CRITICAL",
+      "cvss_score": 9.8,
+      "epss_score": 0.85,
+      "description": "Buffer overflow in authentication protocol allows unauthenticated RCE."
+    },
+    {
+      "event_id": "siem-102",
+      "source": "SIEM",
+      "asset_name": "legacy-report-server",
+      "asset_type": "SERVER",
+      "ip_address": "10.0.3.12",
+      "criticality": null,
+      "vulnerability_title": "Outdated Apache Struts RCE",
+      "cve_id": "CVE-2017-5638",
+      "severity": "HIGH",
+      "cvss_score": 8.5,
+      "epss_score": 0.92,
+      "description": "Remote code execution vulnerability in Jakarta Multipart parser."
+    }
+  ],
+  "iam_records": [
+    {
+      "record_id": "iam-201",
+      "source": "IAM",
+      "username": "admin.sys",
+      "email": "admin.sys@company.com",
+      "role": "GLOBAL_ADMIN",
+      "mfa_enabled": true,
+      "privileged": true,
+      "asset_name": "identity-keycloak-prod",
+      "asset_type": "IDENTITY_PROVIDER",
+      "criticality": "HIGH"
+    },
+    {
+      "record_id": "iam-202",
+      "source": "IAM",
+      "username": "contractor.temp",
+      "email": "contractor@vendor.com",
+      "role": "DEVELOPER",
+      "mfa_enabled": false,
+      "privileged": true,
+      "asset_name": "dev-jumpbox-01",
+      "asset_type": "SERVER",
+      "criticality": ""
+    }
+  ],
+  "edr_telemetry": [
+    {
+      "edr_id": "edr-301",
+      "source": "EDR",
+      "hostname": "wkstn-exec-04",
+      "asset_type": "ENDPOINT",
+      "ip_address": "192.168.1.104",
+      "criticality": "HIGH",
+      "vulnerability_title": "Privilege Escalation via Windows Print Spooler",
+      "cve_id": "CVE-2021-34527",
+      "severity": "HIGH",
+      "cvss_score": 8.8,
+      "epss_score": 0.78
+    },
+    {
+      "edr_id": "edr-302",
+      "source": "EDR",
+      "hostname": "wkstn-unrated-99",
+      "asset_type": "ENDPOINT",
+      "ip_address": "192.168.1.199",
+      "criticality": null,
+      "vulnerability_title": "Outdated Web Browser Sandbox Escape",
+      "cve_id": "CVE-2023-38831",
+      "severity": "MEDIUM",
+      "cvss_score": 6.5,
+      "epss_score": 0.45
+    }
+  ],
+  "cspm_findings": [
+    {
+      "cspm_id": "cspm-401",
+      "source": "CSPM",
+      "cloud_id": "arn:aws:s3:::customer-pii-data-vault",
+      "asset_name": "customer-pii-data-vault",
+      "asset_type": "CLOUD_RESOURCE",
+      "criticality": "CRITICAL",
+      "vulnerability_title": "Publicly Accessible S3 Bucket Containing PII",
+      "severity": "CRITICAL",
+      "cvss_score": 9.1,
+      "epss_score": 0.60
+    },
+    {
+      "cspm_id": "cspm-402",
+      "source": "CSPM",
+      "cloud_id": "arn:aws:ec2:us-east-1:123456789012:instance/i-0abc123def456789a",
+      "asset_name": "ec2-unlabeled-worker",
+      "asset_type": "CLOUD_RESOURCE",
+      "criticality": null,
+      "vulnerability_title": "Unrestricted Security Group SSH Port 22 Open to 0.0.0.0/0",
+      "severity": "HIGH",
+      "cvss_score": 7.5,
+      "epss_score": 0.50
+    }
+  ],
+  "controls": [
+    {
+      "name": "Mandatory Multi-Factor Authentication (MFA)",
+      "category": "IAM",
+      "cost_inr": 250000.0,
+      "efficacy": 0.85,
+      "status": "PROPOSED",
+      "mitre_technique_ids": ["T1078", "T1556"]
+    },
+    {
+      "name": "Next-Gen EDR Agent Deployment",
+      "category": "EDR",
+      "cost_inr": 450000.0,
+      "efficacy": 0.90,
+      "status": "PROPOSED",
+      "mitre_technique_ids": ["T1059", "T1068"]
+    },
+    {
+      "name": "Automated Patch Management System",
+      "category": "PATCHING",
+      "cost_inr": 300000.0,
+      "efficacy": 0.80,
+      "status": "PROPOSED",
+      "mitre_technique_ids": ["T1190"]
+    },
+    {
+      "name": "Cloud Security Posture Management (CSPM) Auto-remediation Policy",
+      "category": "CSPM",
+      "cost_inr": 200000.0,
+      "efficacy": 0.75,
+      "status": "PROPOSED",
+      "mitre_technique_ids": ["T1530", "T1562"]
+    }
+  ]
+}
