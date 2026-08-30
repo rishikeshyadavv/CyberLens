@@ -15,8 +15,11 @@ frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 
-# Database / OS
+# Database / OS / Logs / Temp
 *.sqlite3
+*.sqlite
 *.db
+*.log
 .DS_Store
 .env
+PROMPTS-*.md
