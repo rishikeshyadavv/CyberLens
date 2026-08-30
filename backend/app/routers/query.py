@@ -28,8 +28,6 @@ class AdminUpdateRequestInput(BaseModel):
     config: Dict[str, Any]
     role: str = "AUDITOR"
 
-@router.post("/", response_model=QueryAnswer)
-
 @router.post("", response_model=QueryAnswer)
 def run_read_only_query(
     req: QueryRequestInput,

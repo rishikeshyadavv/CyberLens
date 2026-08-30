@@ -9,6 +9,7 @@
       "criticality": "CRITICAL",
       "vulnerability_title": "Unauthenticated PostgreSQL Remote Code Execution",
       "cve_id": "CVE-2024-3008",
+      "cpe": "cpe:2.3:a:postgresql:postgresql:15.2:*:*:*:*:*:*:*",
       "severity": "CRITICAL",
       "cvss_score": 9.8,
       "epss_score": 0.85,
@@ -23,6 +24,7 @@
       "criticality": null,
       "vulnerability_title": "Outdated Apache Struts RCE",
       "cve_id": "CVE-2017-5638",
+      "cpe": "cpe:2.3:a:apache:struts:2.3.5:*:*:*:*:*:*:*",
       "severity": "HIGH",
       "cvss_score": 8.5,
       "epss_score": 0.92,
@@ -65,6 +67,7 @@
       "criticality": "HIGH",
       "vulnerability_title": "Privilege Escalation via Windows Print Spooler",
       "cve_id": "CVE-2021-34527",
+      "cpe": "cpe:2.3:o:microsoft:windows_10:21h1:*:*:*:*:*:*:*",
       "severity": "HIGH",
       "cvss_score": 8.8,
       "epss_score": 0.78
@@ -115,16 +118,18 @@
       "category": "IAM",
       "cost_inr": 250000.0,
       "efficacy": 0.85,
-      "status": "PROPOSED",
-      "mitre_technique_ids": ["T1078", "T1556"]
+      "status": "IMPLEMENTED",
+      "mitre_technique_ids": ["T1078", "T1556"],
+      "d3fend_ids": ["D3-MFA", "D3-UAB"]
     },
     {
       "name": "Next-Gen EDR Agent Deployment",
       "category": "EDR",
       "cost_inr": 450000.0,
       "efficacy": 0.90,
-      "status": "PROPOSED",
-      "mitre_technique_ids": ["T1059", "T1068"]
+      "status": "IMPLEMENTED",
+      "mitre_technique_ids": ["T1059", "T1068"],
+      "d3fend_ids": ["D3-EAL", "D3-PSA"]
     },
     {
       "name": "Automated Patch Management System",
@@ -132,7 +137,8 @@
       "cost_inr": 300000.0,
       "efficacy": 0.80,
       "status": "PROPOSED",
-      "mitre_technique_ids": ["T1190"]
+      "mitre_technique_ids": ["T1190"],
+      "d3fend_ids": ["D3-SUA"]
     },
     {
       "name": "Cloud Security Posture Management (CSPM) Auto-remediation Policy",
@@ -140,7 +146,8 @@
       "cost_inr": 200000.0,
       "efficacy": 0.75,
       "status": "PROPOSED",
-      "mitre_technique_ids": ["T1530", "T1562"]
+      "mitre_technique_ids": ["T1530", "T1562"],
+      "d3fend_ids": ["D3-SRA", "D3-RAC"]
     }
   ]
 }

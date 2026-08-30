@@ -5,9 +5,16 @@ from typing import List, Dict, Any, Union
 from app.database import get_db
 from app.models.control import Control
 from app.compliance.frameworks import FRAMEWORKS_REGISTRY
-from app.compliance.evaluator import ComplianceEvaluator, ComplianceReport
+from app.compliance.evaluator import ComplianceEvaluator, ComplianceReport, COMPLIANCE_DISCLAIMER
 
 router = APIRouter(prefix="/compliance", tags=["Compliance"])
+
+
+@router.get("/disclaimer")
+def get_compliance_disclaimer():
+    """Returns the locked compliance statement (Addendum v2 SS6): the platform maps and
+    supports evidence collection but does not certify compliance."""
+    return {"disclaimer": COMPLIANCE_DISCLAIMER}
 
 def _get_active_controls(db: Session) -> List[Dict[str, Any]]:
     controls = db.query(Control).all()
@@ -46,12 +53,16 @@ def get_compliance_overview(db: Session = Depends(get_db)):
             "version": report.framework_version,
             "revision_date": report.revision_date,
             "coverage_percentage": report.coverage_percentage,
-            "gaps_count": report.gap_count
+            "mapped_count": report.mapped_count,
+            "partially_mapped_count": report.partially_mapped_count,
+            "gaps_count": report.gap_count,
+            "total_requirements": report.total_requirements
         })
 
     return {
         "frameworks": summary_list,
-        "status": "active"
+        "status": "active",
+        "disclaimer": COMPLIANCE_DISCLAIMER
     }
 
 @router.get("/coverage/{framework}")

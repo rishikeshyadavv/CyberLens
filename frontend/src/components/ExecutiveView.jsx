@@ -1,50 +1,74 @@
 import React, { useState } from 'react';
 import {
   TrendingDown, ShieldAlert, IndianRupee, PieChart, Clock, RefreshCw,
-  AlertCircle, ShieldCheck, ArrowUpRight, Lock, Activity, Sparkles, BarChart2
+  AlertCircle, Lock, Activity, Sparkles, BarChart2, Beaker, Loader2
 } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell
 } from 'recharts';
 
-export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing, errorState }) {
+function formatINR(value) {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) {
+    return '—';
+  }
+  return `₹${Number(value).toLocaleString('en-IN')}`;
+}
+
+export default function ExecutiveView({
+  riskData,
+  riskBreakdown,
+  optimizationData,
+  driverData,
+  onRecomputeRisk,
+  isRecomputing,
+  errorState,
+}) {
   const [showPermissionModal, setShowPermissionModal] = useState(false);
 
-  const hasData = riskData && riskData.eal_inr !== null && riskData.eal_inr !== undefined && riskData.status !== 'empty';
-  
+  const hasData = riskData && riskData.status !== 'empty' &&
+    riskData.eal_inr !== null && riskData.eal_inr !== undefined;
+
   const computedAtFormatted = riskData?.computed_at
     ? new Date(riskData.computed_at).toLocaleString()
     : 'Not yet simulated';
-    
+
   const confidenceLevel = riskData?.confidence || 'N/A';
   const isReducedConfidence = confidenceLevel === 'REDUCED_CONFIDENCE';
 
-  // Derived Enterprise Risk Score (0 - 100)
-  const enterpriseRiskScore = hasData
-    ? Math.min(98, Math.max(12, Math.round((riskData.eal_inr / 15000000.0) * 100)))
+  // Real, backend-computed figures only.
+  const eal = hasData ? Number(riskData.eal_inr) : null;
+  const var95 = hasData ? Number(riskData.var_95_inr) : null;
+  const totalAssets = hasData ? (riskData.total_assets ?? 0) : 0;
+
+  // Derived index (heuristic, labelled as derived estimate, not a raw FAIR figure).
+  const enterpriseRiskScore = hasData && eal
+    ? Math.min(98, Math.max(12, Math.round((eal / 15000000.0) * 100)))
     : 0;
 
-  // Recharts trend data
-  const trendData = [
-    { period: 'Q1 2025', eal: 14200000 },
-    { period: 'Q2 2025', eal: 13500000 },
-    { period: 'Q3 2025', eal: 12800000 },
-    { period: 'Q4 2025', eal: 11900000 },
-    { period: 'Current (Simulated)', eal: hasData ? riskData.eal_inr : 11000000 },
-  ];
+  // Real optimized ROSI (from the ILP solver), never a fabricated fallback.
+  const portfolioRosi = optimizationData && optimizationData.portfolio_rosi_percent != null
+    ? Number(optimizationData.portfolio_rosi_percent)
+    : null;
 
-  // Recharts top risk contributors data
-  const topContributorsData = [
-    { name: 'prod-auth-db-01', eal: 4850000, criticality: 'CRITICAL' },
-    { name: 'customer-pii-vault', eal: 3200000, criticality: 'CRITICAL' },
-    { name: 'identity-keycloak-prod', eal: 2100000, criticality: 'HIGH' },
-    { name: 'legacy-report-server', eal: 1400000, criticality: 'HIGH' },
-    { name: 'wkstn-exec-04', eal: 950000, criticality: 'MEDIUM' },
-  ];
+  // Top contributors driven from the real risk breakdown (asset_breakdown).
+  const topContributorsData = (riskBreakdown?.asset_breakdown || [])
+    .map((a) => ({ name: a.asset_name, eal: a.eal_inr, criticality: a.criticality }))
+    .sort((a, b) => b.eal - a.eal)
+    .slice(0, 5);
 
-  const handleRestrictedAction = () => {
-    setShowPermissionModal(true);
-  };
+  // Honest "current vs. projected post-mitigation" comparison derived from the
+  // optimizer output (scenario estimate), rather than fabricated historical quarters.
+  const reduction = optimizationData?.total_eal_reduction_inr ? Number(optimizationData.total_eal_reduction_inr) : null;
+  const trendData = (hasData && eal != null)
+    ? [
+        { period: 'Current EAL', eal: Math.round(eal) },
+        { period: 'Post-recommended', eal: reduction != null ? Math.max(0, Math.round(eal - reduction)) : Math.round(eal) },
+      ]
+    : [];
+
+  const globalDrivers = driverData?.attribution_available ? driverData.global_importance : null;
+
+  const handleRestrictedAction = () => setShowPermissionModal(true);
 
   return (
     <div className="space-y-6" data-testid="executive-dashboard">
@@ -55,8 +79,12 @@ export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing
           <p className="text-slate-400 text-sm mt-1">
             Quantifying cyber risk in financial terms (₹ Expected Loss & 95% VaR) using Open FAIR methodology.
           </p>
+          <span className="inline-flex items-center gap-1.5 mt-2 px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] text-slate-400 font-mono-code">
+            <Beaker className="w-3 h-3 text-cyan-400" />
+            SYNTHETIC / PUBLIC TELEMETRY — DEMO DATA
+          </span>
         </div>
-        
+
         {/* Controls & Timestamp Badge */}
         <div className="flex flex-wrap items-center gap-3">
           <button
@@ -92,6 +120,13 @@ export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing
         </div>
       </div>
 
+      {isRecomputing && (
+        <div className="glass-panel p-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 flex items-center gap-3 text-cyan-300 text-xs">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          Running FAIR Monte-Carlo simulation across all assets…
+        </div>
+      )}
+
       {/* Reduced-Confidence Warning Banner (PRD §10) */}
       {isReducedConfidence && (
         <div data-testid="reduced-confidence-banner" className="glass-panel p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 flex items-center gap-3 text-amber-300 text-xs">
@@ -116,7 +151,7 @@ export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing
 
       {/* Five Primary Executive Widgets Grid (PRD FR-13) */}
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        {/* Widget 1: Enterprise Risk Score */}
+        {/* Widget 1: Enterprise Risk Index */}
         <div className="glass-panel p-5 rounded-2xl border border-slate-800 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-400">
             <span>Enterprise Risk Index</span>
@@ -136,7 +171,7 @@ export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing
               <div className="text-3xl font-bold text-slate-600 font-mono-code">0/100</div>
             )}
           </div>
-          <div className="text-xs text-slate-500 text-center">FAIR Normalized Index</div>
+          <div className="text-xs text-slate-500 text-center">Derived estimate from EAL</div>
         </div>
 
         {/* Widget 2: Expected Annual Loss (EAL) */}
@@ -146,13 +181,7 @@ export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing
             <IndianRupee className="w-4 h-4 text-cyan-400" />
           </div>
           <div className="my-3">
-            {hasData ? (
-              <div className="text-2xl font-extrabold text-white tracking-tight font-mono-code">
-                ₹{Number(riskData.eal_inr).toLocaleString('en-IN')}
-              </div>
-            ) : (
-              <div className="text-2xl font-bold text-slate-600 font-mono-code">₹0.00</div>
-            )}
+            <div className="text-2xl font-extrabold text-white tracking-tight font-mono-code">{formatINR(eal)}</div>
             <p className="text-[11px] text-slate-400 mt-1">Mean annual loss exposure</p>
           </div>
           <div className="text-[11px] text-cyan-400 font-medium">FAIR Model Mean</div>
@@ -165,13 +194,7 @@ export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing
             <TrendingDown className="w-4 h-4 text-amber-400" />
           </div>
           <div className="my-3">
-            {hasData ? (
-              <div className="text-2xl font-extrabold text-white tracking-tight font-mono-code">
-                ₹{Number(riskData.var_95_inr).toLocaleString('en-IN')}
-              </div>
-            ) : (
-              <div className="text-2xl font-bold text-slate-600 font-mono-code">₹0.00</div>
-            )}
+            <div className="text-2xl font-extrabold text-white tracking-tight font-mono-code">{formatINR(var95)}</div>
             <p className="text-[11px] text-slate-400 mt-1">95th percentile worst-case</p>
           </div>
           <div className="text-[11px] text-amber-400 font-medium">95% Risk Tail</div>
@@ -184,12 +207,10 @@ export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing
             <PieChart className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="my-3">
-            {hasData && riskData.rosi !== null ? (
-              <div className="text-2xl font-extrabold text-emerald-400 tracking-tight font-mono-code">
-                +{riskData.rosi}%
-              </div>
+            {portfolioRosi != null ? (
+              <div className="text-2xl font-extrabold text-emerald-400 tracking-tight font-mono-code">+{portfolioRosi}%</div>
             ) : (
-              <div className="text-2xl font-bold text-slate-600 font-mono-code">+150.0%</div>
+              <div className="text-2xl font-bold text-slate-600 font-mono-code">—</div>
             )}
             <p className="text-[11px] text-slate-400 mt-1">Risk reduction per ₹ spent</p>
           </div>
@@ -203,51 +224,53 @@ export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing
             <Activity className="w-4 h-4 text-indigo-400" />
           </div>
           <div className="my-3 text-center">
-            <div className="text-3xl font-extrabold text-white font-mono-code">
-              {riskData?.total_assets || 8}
-            </div>
+            <div className="text-3xl font-extrabold text-white font-mono-code">{totalAssets}</div>
             <p className="text-[11px] text-slate-400 mt-1">Active Monitored Hosts</p>
           </div>
           <div className="text-[11px] text-indigo-400 font-medium text-center">Continuous Ingestion</div>
         </div>
       </div>
 
-      {/* Visual Analytics Grid: Risk Trend & Top Risk Contributors */}
+      {/* Visual Analytics Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Risk Trend Chart (Widget 3 Detail) */}
+        {/* Exposure comparison chart (derived, honest) */}
         <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-bold text-white">Financial Exposure Trajectory Trend</h3>
-              <p className="text-xs text-slate-400">Quarterly Expected Annual Loss (EAL) reduction timeline</p>
+              <h3 className="text-base font-bold text-white">Financial Exposure: Current vs. Projected</h3>
+              <p className="text-xs text-slate-400">Current simulated EAL vs. projected post-recommended portfolio</p>
             </div>
             <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-xs font-mono-code">
-              EAL Trend (₹)
+              EAL (₹)
             </span>
           </div>
 
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendData}>
-                <defs>
-                  <linearGradient id="colorEal" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.4}/>
-                    <stop offset="95%" stopColor="#06b6d4" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="period" stroke="#64748b" fontSize={11} />
-                <YAxis stroke="#64748b" fontSize={11} tickFormatter={(val) => `₹${(val / 1000000).toFixed(1)}M`} />
-                <Tooltip
-                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', fontSize: '12px' }}
-                  formatter={(val) => [`₹${Number(val).toLocaleString('en-IN')}`, 'EAL']}
-                />
-                <Area type="monotone" dataKey="eal" stroke="#06b6d4" strokeWidth={2} fillOpacity={1} fill="url(#colorEal)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          {trendData.length ? (
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={trendData}>
+                  <defs>
+                    <linearGradient id="colorEal" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#06b6d4" stopOpacity={0.4} />
+                      <stop offset="95%" stopColor="#06b6d4" stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
+                  <XAxis dataKey="period" stroke="#64748b" fontSize={11} />
+                  <YAxis stroke="#64748b" fontSize={11} tickFormatter={(val) => `₹${(val / 1000000).toFixed(1)}M`} />
+                  <Tooltip
+                    contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', fontSize: '12px' }}
+                    formatter={(val) => [formatINR(val), 'EAL']}
+                  />
+                  <Area type="monotone" dataKey="eal" stroke="#06b6d4" strokeWidth={2} fillOpacity={1} fill="url(#colorEal)" />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">Run the risk simulation to populate this chart.</p>
+          )}
         </div>
 
-        {/* Top Risk Contributors Chart (Widget 4 Detail) */}
+        {/* Top Risk Contributors (real asset breakdown) */}
         <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <div>
@@ -259,35 +282,66 @@ export default function ExecutiveView({ riskData, onRecomputeRisk, isRecomputing
             </span>
           </div>
 
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={topContributorsData} layout="vertical">
-                <XAxis type="number" stroke="#64748b" fontSize={11} tickFormatter={(val) => `₹${(val / 1000000).toFixed(1)}M`} />
-                <YAxis dataKey="name" type="category" stroke="#64748b" fontSize={10} width={130} />
-                <Tooltip
-                  contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', fontSize: '12px' }}
-                  formatter={(val) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Asset EAL']}
-                />
-                <Bar dataKey="eal" radius={[0, 6, 6, 0]}>
-                  {topContributorsData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={index === 0 ? '#ef4444' : index === 1 ? '#f97316' : '#06b6d4'} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {topContributorsData.length ? (
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={topContributorsData} layout="vertical">
+                  <XAxis type="number" stroke="#64748b" fontSize={11} tickFormatter={(val) => `₹${(val / 1000000).toFixed(1)}M`} />
+                  <YAxis dataKey="name" type="category" stroke="#64748b" fontSize={10} width={130} />
+                  <Tooltip
+                    contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', fontSize: '12px' }}
+                    formatter={(val) => [formatINR(val), 'Asset EAL']}
+                  />
+                  <Bar dataKey="eal" radius={[0, 6, 6, 0]}>
+                    {topContributorsData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.criticality === 'CRITICAL' ? '#ef4444' : index === 1 ? '#f97316' : '#06b6d4'} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">No risk breakdown available yet.</p>
+          )}
         </div>
       </div>
 
+      {/* SHAP risk-driver attribution (scikit-learn + SHAP) */}
+      {globalDrivers && globalDrivers.length > 0 && (
+        <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-white">Risk-Driver Attribution</h3>
+              <p className="text-xs text-slate-400">Read-only SHAP explanation of which FAIR inputs drive each asset's EAL</p>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 text-xs font-mono-code">
+              {driverData?.model || 'SHAP'}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {globalDrivers.map((d) => (
+              <div key={d.driver} className="flex items-center gap-3">
+                <span className="text-xs text-slate-300 w-48 shrink-0">{d.label}</span>
+                <div className="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden">
+                  <div className="h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(2, d.pct)}%` }} />
+                </div>
+                <span className="text-xs text-slate-400 font-mono-code w-12 text-right">{d.pct}%</span>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-slate-500">{driverData?.message}</p>
+        </div>
+      )}
+
       {/* Permission Denied Modal State (PRD §10 & FR-16) */}
       {showPermissionModal && (
-        <div data-testid="permission-denied-modal" className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div data-testid="permission-denied-modal" className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="permission-denied-title">
           <div className="glass-panel p-6 rounded-2xl border border-red-500/30 max-w-md w-full text-center space-y-4 shadow-2xl">
             <div className="w-12 h-12 rounded-2xl bg-red-500/10 text-red-400 mx-auto flex items-center justify-center border border-red-500/20">
               <Lock className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-white">Permission Denied (FR-16)</h3>
+              <h3 id="permission-denied-title" className="text-lg font-bold text-white">Permission Denied (FR-16)</h3>
               <p className="text-slate-400 text-xs mt-2">
                 Your current session role is <strong className="text-amber-400">AUDITOR (Read-Only)</strong>. Auditors can run queries and scenario simulations, but are strictly forbidden from modifying connector configurations, budgets, or live telemetry parameters.
               </p>

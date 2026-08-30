@@ -1,23 +1,47 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlalchemy.orm import Session
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timezone
+from pydantic import BaseModel, Field
 
 from app.database import get_db
 from app.models.asset import Asset
 from app.models.vulnerability import Vulnerability
 from app.models.risk_snapshot import RiskSnapshot
-from app.risk.fair_engine import FAIRMonteCarloEngine, OrgRiskResult
+from app.risk.fair_engine import FAIRMonteCarloEngine, OrgRiskResult, AssetRiskResult
+from app.risk.driver_attribution import compute_driver_attribution
 
 router = APIRouter(prefix="/risk", tags=["Risk Engine"])
 
+
+class ExposureOverrideInput(BaseModel):
+    asset_name: str
+    exposure_factor: Dict[str, float]
+
+
+class RecomputeRequest(BaseModel):
+    iterations: int = Field(default=10000, ge=100, le=200000)
+    expected_refresh_hours: float = Field(default=24.0, gt=0, le=720)
+    exposure_factors: Optional[List[ExposureOverrideInput]] = None
+
+
 @router.post("/recompute", response_model=OrgRiskResult)
 def recompute_risk(
+    req: Optional[RecomputeRequest] = None,
     iterations: int = 10000,
     expected_refresh_hours: float = 24.0,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
 ):
-    """Executes FAIR Monte Carlo simulation across all database assets and vulnerabilities."""
+    """Executes FAIR Monte Carlo simulation across all database assets and vulnerabilities.
+
+    Optional per-asset exposure-factor overrides may be supplied in the body to adjust
+    the decomposed ExposureFactor weights (Addendum v2 SS3.2).
+    """
+    if req is not None:
+        iterations = req.iterations
+        expected_refresh_hours = req.expected_refresh_hours
+    ef_overrides = {o.asset_name: o.exposure_factor for o in ((req.exposure_factors if req else None) or [])}
+
     assets = db.query(Asset).all()
 
     # Build asset data structure with associated vulnerabilities
@@ -46,7 +70,7 @@ def recompute_risk(
         elif asset.asset_type in ["ENDPOINT", "IDENTITY_PROVIDER"]:
             bu = "User Workplace Services"
 
-        asset_data_list.append({
+        asset_entry = {
             "id": asset.id,
             "name": asset.name,
             "asset_type": asset.asset_type,
@@ -55,7 +79,10 @@ def recompute_risk(
             "flagged_for_review": asset.flagged_for_review,
             "updated_at": asset.updated_at,
             "vulnerabilities": vuln_list
-        })
+        }
+        if asset.name in ef_overrides:
+            asset_entry["exposure_factor"] = ef_overrides[asset.name]
+        asset_data_list.append(asset_entry)
 
     engine = FAIRMonteCarloEngine(iterations=iterations, seed=42)
     org_result = engine.run_full_simulation(
@@ -136,3 +163,21 @@ def get_risk_breakdown(db: Session = Depends(get_db)):
         "business_units": latest.business_units,
         "asset_breakdown": latest.asset_breakdown
     }
+
+@router.get("/drivers")
+def get_risk_driver_attribution(db: Session = Depends(get_db)):
+    """Read-only scikit-learn + SHAP attribution explaining which FAIR inputs drive each
+    asset's pre-computed EAL. Never computes financial figures itself (PRD Addendum)."""
+    latest = (
+        db.query(RiskSnapshot)
+        .order_by(RiskSnapshot.computed_at.desc())
+        .first()
+    )
+    if not latest or not latest.asset_breakdown:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No risk breakdown available. Run POST /risk/recompute first."
+        )
+
+    asset_results = [AssetRiskResult(**item) for item in latest.asset_breakdown]
+    return compute_driver_attribution(asset_results)

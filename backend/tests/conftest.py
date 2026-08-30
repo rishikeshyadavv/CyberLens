@@ -1,4 +1,10 @@
+import os
 import pytest
+
+# Point the app's default engine at sqlite BEFORE importing app.* so the
+# startup create_all lifespan runs fast (and never waits on localhost postgres).
+os.environ["DATABASE_URL"] = "sqlite:///./test_app.db"
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool

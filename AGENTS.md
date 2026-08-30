@@ -27,15 +27,19 @@ remediation are explicitly out of scope (see PRD §7.2).
 ## Conventions
 
 - Backend: typed Python (pydantic models), one FastAPI router per domain
-  (`ingestion`, `risk`, `optimization`, `compliance`, `query`).
+  (`ingestion`, `risk`, `optimization`, `compliance`, `query`, plus `ledger`, `report`,
+  `demo` for the approved Addendum v2 features).
 - All computed risk figures (EAL, VaR, ROSI) must carry a `computed_at` timestamp and a
-  `confidence` flag per PRD FR-2 / FR-5 — never render a number without them.
+  `confidence` flag per PRD FR-2 / FR-5 — never render a number without them. Optimization
+  ROI figures carry a locked economics disclaimer (scenario estimate, not a guarantee).
 - Any AI/LLM-touching code path must be read-only against the risk model: it may summarize
-  or explain existing numbers, but must never be the source of a financial figure.
+  or explain existing numbers, but must never be the source of a financial figure. SHAP
+  driver attribution (`/risk/drivers`) is purely explanatory — it never computes EAL.
 - Frontend: executive dashboard views should read like a finance/BI tool (currency-first,
   plain language) per PRD §10; technical drill-down views may be denser (tables/filters).
 - Tests: `pytest` for backend, `vitest` for frontend. Every milestone's "done when" includes
-  running these — do not mark a milestone complete without a green run.
+  running these — do not mark a milestone complete without a green run. Run the whole suite
+  via `make test` (or `pytest` then `npm run test` + `npm run build`).
 
 ## Do-not-touch / non-goals for this build
 
@@ -43,14 +47,17 @@ remediation are explicitly out of scope (see PRD §7.2).
   synthetic or public data only.
 - No automated remediation execution (auto-patch, auto-revoke access) — decision support only.
 - No cyber-insurance underwriting integration.
-- No blockchain/immutable ledger component unless explicitly requested later (PRD flags this
-  as an open question, not committed scope).
+- No blockchain/immutable-ledger component. Note: the Addendum v2 `ledger` router is a
+  lightweight SHA-256 tamper-evidence hash chain over in-app events — it is **not** a
+  blockchain, does not require external consensus, and is in-scope; do not mistake it for
+  the (out-of-scope) blockchain idea flagged in the PRD.
 - No multi-tenant auth/billing infrastructure — single-tenant demo is sufficient.
 
 ## Verification commands
 
 - Backend: `pytest` (from repo root or `backend/`)
 - Frontend: `npm run test` and `npm run build`
+- One-command gate: `make test`
 - Full stack smoke check: `docker compose up` then hit `GET /health`
 
 ## Source docs

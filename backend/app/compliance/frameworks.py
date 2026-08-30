@@ -133,36 +133,54 @@ FRAMEWORKS_REGISTRY: Dict[str, FrameworkDefinition] = {
 
     "rbi_csf": FrameworkDefinition(
         id="rbi_csf",
-        name="RBI Cyber Security Framework for Banks 2023",
-        version="2023",
-        revision_date="2023-11-07",
-        description="Reserve Bank of India cyber security guidelines for regulated financial entities.",
+        name="RBI Cyber Security Directions 2026 (Commercial Banks)",
+        version="2026",
+        revision_date="2026-07-31",
+        description=(
+            "Reserve Bank of India annual Cyber Security Directions issued 31 July 2026 (superseding the "
+            "2016 Cyber Security Framework). Separate instruments per entity class; the commercial-banks "
+            "instrument runs to 233 paragraphs across 8 chapters. Cyber incidents must be reported via the "
+            "DAKSH platform within 6 hours of detection. Citations below map to the applicable commercial-banks "
+            "Direction references."
+        ),
         requirements=[
             RequirementMapping(
-                req_id="RBI-SEC-01",
-                title="MFA & Privileged Access Management",
-                description="Mandatory multi-factor authentication for all privileged access and administrative portals.",
+                req_id="RBI-2026-PAM",
+                title="Privileged Access Management & MFA",
+                description=(
+                    "Mandatory multi-factor authentication and controlled privileged access for all "
+                    "administrative portals and critical system operations (RBI Direction 2026, ch. PAM)."
+                ),
                 category="IAM",
                 mapped_control_categories=["IAM"]
             ),
             RequirementMapping(
-                req_id="RBI-SEC-04",
+                req_id="RBI-2026-DAM",
                 title="Database Encryption & Monitoring",
-                description="Protection of sensitive customer financial data at rest and in transit.",
+                description=(
+                    "Protection of sensitive customer financial data at rest and in transit, with database "
+                    "activity monitoring (RBI Direction 2026, ch. Data Security)."
+                ),
                 category="DATABASE",
                 mapped_control_categories=["DATABASE"]
             ),
             RequirementMapping(
-                req_id="RBI-SEC-07",
+                req_id="RBI-2026-SOC",
                 title="SOC & EDR Real-Time Threat Detection",
-                description="Deployment of 24x7 SOC monitoring and endpoint detection and response controls.",
+                description=(
+                    "24x7 Security Operations Centre monitoring and endpoint detection and response, feeding "
+                    "the regulatory DAKSH reporting channel (RBI Direction 2026, ch. Monitoring & Reporting)."
+                ),
                 category="EDR",
                 mapped_control_categories=["EDR"]
             ),
             RequirementMapping(
-                req_id="RBI-SEC-09",
+                req_id="RBI-2026-VM",
                 title="Vulnerability Assessment & Patch Management",
-                description="Timely application of security patches and critical vulnerability remediation.",
+                description=(
+                    "Continuous vulnerability assessment and timely patch/vulnerability remediation across "
+                    "regulated technology infrastructure (RBI Direction 2026, ch. Vulnerability Management)."
+                ),
                 category="PATCHING",
                 mapped_control_categories=["PATCHING"]
             )

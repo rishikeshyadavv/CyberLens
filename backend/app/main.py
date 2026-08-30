@@ -1,18 +1,39 @@
+from contextlib import asynccontextmanager
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
-from app.routers import ingestion, risk, optimization, compliance, query
+from app.database import Base, engine
+from app.routers import ingestion, risk, optimization, compliance, query, ledger, report, demo
+import app.models  # noqa: F401  (registers all models on Base.metadata)
+
+logger = logging.getLogger("cyberlens")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Create tables on startup so the app works without a manual migration step.
+    # Resilient: never block startup if the DB is unavailable (e.g. docker compose
+    # still bringing postgres up). PRD Addendum demo relies on this for the ledger.
+    try:
+        Base.metadata.create_all(bind=engine)
+    except Exception:
+        logger.exception("create_all failed; continuing startup.")
+    yield
+
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
-    description="CyberLens - Quantitative Cyber Risk Quantification & Budget Optimization Engine"
+    description="CyberLens - Quantitative Cyber Risk Quantification & Budget Optimization Engine",
+    lifespan=lifespan,
 )
 
-# Enable CORS for local dev / frontend
+# Enable CORS for local dev / frontend (configurable via settings / .env)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -33,6 +54,9 @@ app.include_router(risk.router, prefix=settings.API_V1_STR)
 app.include_router(optimization.router, prefix=settings.API_V1_STR)
 app.include_router(compliance.router, prefix=settings.API_V1_STR)
 app.include_router(query.router, prefix=settings.API_V1_STR)
+app.include_router(ledger.router, prefix=settings.API_V1_STR)
+app.include_router(report.router, prefix=settings.API_V1_STR)
+app.include_router(demo.router, prefix=settings.API_V1_STR)
 
 if __name__ == "__main__":
     import uvicorn

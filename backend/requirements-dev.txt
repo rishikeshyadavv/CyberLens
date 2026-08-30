@@ -1,0 +1,4 @@
+# Optional developer tooling (not needed to run the app).
+# Install with:  pip install -r requirements-dev.txt
+pytest-cov>=4.0.0
+ruff>=0.3.0
