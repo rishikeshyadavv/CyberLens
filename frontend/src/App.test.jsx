@@ -129,4 +129,16 @@ describe('CyberLens Dashboard App', () => {
     expect(await screen.findByText('Risk-Driver Attribution')).toBeInTheDocument();
     expect(screen.getAllByText(/Asset criticality/).length).toBeGreaterThan(0);
   });
+
+  it('renders the interactive 3D Risk Topology network view', async () => {
+    render(<App />);
+    const techTab = screen.getByTestId('tab-technical');
+    fireEvent.click(techTab);
+
+    const topologySubTab = screen.getByTestId('tab-3d-topology');
+    fireEvent.click(topologySubTab);
+
+    expect(await screen.findByTestId('3d-topology-container')).toBeInTheDocument();
+    expect(screen.getByText('3D Risk Topology Network')).toBeInTheDocument();
+  });
 });

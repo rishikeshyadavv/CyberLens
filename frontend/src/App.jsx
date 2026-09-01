@@ -186,6 +186,7 @@ export default function App() {
             complianceData={complianceData}
             ledgerData={ledgerData}
             riskBreakdown={riskBreakdown}
+            riskData={riskData}
             onBudgetChange={handleBudgetChange}
             onFairRecompute={handleFairRecompute}
             isFairRecomputing={isRecomputing}

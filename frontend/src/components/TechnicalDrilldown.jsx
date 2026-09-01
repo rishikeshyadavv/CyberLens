@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import {
   Database, ShieldCheck, Cpu, Layers, Filter, FileText, CheckCircle2,
   AlertTriangle, Download, ArrowRight, X, ShieldAlert, Server,
-  Hash, Lock, RefreshCw, Landmark, Wallet
+  Hash, Lock, RefreshCw, Landmark, Wallet, Globe
 } from 'lucide-react';
+import RiskGraph3D from './RiskGraph3D';
 
 const EF_FIELDS = [
   { key: 'data_sensitivity', label: 'Data Sensitivity', def: 0.30 },
@@ -24,6 +25,7 @@ export default function TechnicalDrilldown({
   complianceData,
   ledgerData,
   riskBreakdown,
+  riskData,
   onBudgetChange,
   onFairRecompute,
   isFairRecomputing = false,
@@ -46,6 +48,7 @@ export default function TechnicalDrilldown({
 
   const subtabs = [
     { id: 'assets', label: 'Asset Drill-Down', icon: Server, testid: 'tab-asset-drilldown' },
+    { id: 'topology', label: '3D Risk Topology', icon: Globe, testid: 'tab-3d-topology' },
     { id: 'fair', label: 'FAIR Parameters', icon: Cpu },
     { id: 'controls', label: 'ILP Control Knapsack', icon: Wallet },
     { id: 'compliance', label: 'Compliance Mapping', icon: Landmark },
@@ -207,6 +210,15 @@ export default function TechnicalDrilldown({
             </div>
           </div>
         </div>
+      )}
+
+      {/* ---------- 3D TOPOLOGY GRAPH ---------- */}
+      {activeSubTab === 'topology' && (
+        <RiskGraph3D
+          riskBreakdown={riskBreakdown}
+          optimizationData={optimizationData}
+          riskData={riskData}
+        />
       )}
 
       {/* ---------- FAIR ---------- */}
