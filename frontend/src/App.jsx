@@ -9,6 +9,7 @@ import ComplianceScreen from './components/screens/ComplianceScreen';
 import AuditLedgerScreen from './components/screens/AuditLedgerScreen';
 import AIDecisionSupportScreen from './components/screens/AIDecisionSupportScreen';
 import { API_V1, HEALTH_ENDPOINT } from './apiConfig';
+import { SpeedInsights } from '@vercel/speed-insights/react';
 
 const API = API_V1;
 
@@ -184,6 +185,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#0B0B0C] text-[#F5F3EF] flex font-sans">
+      <SpeedInsights />
       {/* Persistent Left Sidebar */}
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
 
