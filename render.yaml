@@ -17,7 +17,7 @@ services:
           name: cyberlens-db
           property: connectionString
       - key: CORS_ORIGINS
-        value: "*"
+        value: '["*"]'
 
 databases:
   - name: cyberlens-db

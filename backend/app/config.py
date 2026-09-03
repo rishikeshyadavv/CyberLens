@@ -1,5 +1,7 @@
 import os
-from typing import List, Optional
+import json
+from typing import List, Optional, Union
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -9,7 +11,23 @@ class Settings(BaseSettings):
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL", "sqlite:///./cyberlens_dev.db"
     )
-    CORS_ORIGINS: List[str] = ["*"]
+    CORS_ORIGINS: Union[str, List[str]] = ["*"]
+
+    @property
+    def cors_origins_list(self) -> List[str]:
+        if isinstance(self.CORS_ORIGINS, str):
+            v = self.CORS_ORIGINS.strip()
+            if not v or v == "*":
+                return ["*"]
+            if v.startswith("[") and v.endswith("]"):
+                try:
+                    return json.loads(v)
+                except Exception:
+                    pass
+            return [item.strip() for item in v.split(",") if item.strip()]
+        elif isinstance(self.CORS_ORIGINS, (list, tuple)):
+            return list(self.CORS_ORIGINS)
+        return ["*"]
     
     # Real Datasets Config
     NVD_API_KEY: Optional[str] = os.getenv("NVD_API_KEY", None)
