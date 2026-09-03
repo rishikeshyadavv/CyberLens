@@ -8,19 +8,21 @@ from app.database import Base, engine
 from app.routers import ingestion, risk, optimization, compliance, query, ledger, report, demo
 import app.models  # noqa: F401  (registers all models on Base.metadata)
 
+from app.ingestion.scheduler import start_ingestion_scheduler, stop_ingestion_scheduler
+
 logger = logging.getLogger("cyberlens")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Create tables on startup so the app works without a manual migration step.
-    # Resilient: never block startup if the DB is unavailable (e.g. docker compose
-    # still bringing postgres up). PRD Addendum demo relies on this for the ledger.
     try:
         Base.metadata.create_all(bind=engine)
+        start_ingestion_scheduler()
     except Exception:
-        logger.exception("create_all failed; continuing startup.")
+        logger.exception("create_all / scheduler start failed; continuing startup.")
     yield
+    stop_ingestion_scheduler()
 
 
 app = FastAPI(
@@ -45,7 +47,13 @@ def health_check():
     return {
         "status": "healthy",
         "service": settings.PROJECT_NAME,
-        "version": settings.VERSION
+        "version": settings.VERSION,
+        "database": {
+            "dialect": engine.url.drivername,
+            "host": engine.url.host or "local_embedded (sqlite)",
+            "database": engine.url.database,
+            "active_url_masked": engine.url.render_as_string(hide_password=True),
+        }
     }
 
 # Include domain routers under API v1 prefix

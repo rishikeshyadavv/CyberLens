@@ -36,7 +36,8 @@ def get_ingestion_status(db: Session = Depends(get_db)):
             "identities": total_identities,
             "flagged_for_review": flagged_assets
         },
-        "data_sources": ["nvd_cve", "mitre_attack", "synthetic_siem_iam_edr_cspm"],
+        "data_sources": ["nvd_cve_2.0", "cisa_kev", "first_epss", "mitre_attack_stix", "synthetic_siem_iam_edr_cspm"],
+        "last_intel_refresh_at": recent_logs[0].timestamp.isoformat() if recent_logs and recent_logs[0].timestamp else None,
         "recent_logs": [
             {
                 "id": log.id,

@@ -160,6 +160,13 @@ def normalize_nvd_cve_item(item: Dict[str, Any]) -> Optional[VulnerabilityCreate
             base_score = float(cvss_data.get("baseScore", 5.0))
             severity = cvss_data.get("baseSeverity", "MEDIUM")
             
+        cwe_id = None
+        weaknesses = cve_data.get("weaknesses", [])
+        if weaknesses:
+            desc_list = weaknesses[0].get("description", [])
+            if desc_list:
+                cwe_id = desc_list[0].get("value")
+
         return VulnerabilityCreate(
             cve_id=cve_id,
             title=f"NVD Vulnerability {cve_id}",
@@ -167,8 +174,9 @@ def normalize_nvd_cve_item(item: Dict[str, Any]) -> Optional[VulnerabilityCreate
             severity=severity,
             cvss_score=base_score,
             epss_score=0.1,
+            cwe_id=cwe_id,
             source="nvd_cve",
-            raw_data={"cve_id": cve_id, "status": cve_data.get("vulnStatus")}
+            raw_data={"cve_id": cve_id, "status": cve_data.get("vulnStatus"), "cwe_id": cwe_id}
         )
     except Exception as e:
         logger.warning(f"Error normalizing NVD CVE item ({item}): {e}")

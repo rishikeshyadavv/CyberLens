@@ -75,7 +75,7 @@ def generate_report_pdf(db: Session, budget_inr: float = 10000000.0) -> bytes:
 
     story = [
         Paragraph("CyberLens — Quantitative Cyber Risk Report", title_style),
-        Paragraph("FAIR + Monte Carlo | Budget-optimized control portfolio | Compliance mapping", body_style),
+        Paragraph("FAIR + Monte Carlo | Budget-optimized control portfolio | Compliance mapping | Real Telemetry", body_style),
         Spacer(1, 6),
     ]
 
@@ -86,11 +86,11 @@ def generate_report_pdf(db: Session, budget_inr: float = 10000000.0) -> bytes:
             ["Metric", "Value"],
             ["Expected Annual Loss (EAL)", _format_inr(latest.eal_inr)],
             ["Value at Risk (VaR 95%)", _format_inr(latest.var_95_inr)],
-            ["Return on Security Investment (ROSI)", _format_inr(latest.rosi)],
+            ["Return on Security Investment (ROSI)", f"+{latest.rosi}%" if latest.rosi else "N/A"],
             ["Currency", str(latest.currency)],
             ["Confidence", str(latest.confidence)],
-            ["Assets analysed", str(latest.total_assets)],
-            ["Vulnerabilities analysed", str(latest.total_vulnerabilities)],
+            ["Assets Analysed", str(latest.total_assets)],
+            ["Vulnerabilities Analysed", str(latest.total_vulnerabilities)],
             ["Computed at (UTC)", latest.computed_at.isoformat() if latest.computed_at else "N/A"],
         ]
         t = Table(rows, colWidths=[52 * mm, 90 * mm])
@@ -106,8 +106,20 @@ def generate_report_pdf(db: Session, budget_inr: float = 10000000.0) -> bytes:
     else:
         story.append(Paragraph("No risk snapshot available. Run POST /risk/recompute to compute risk.", body_style))
 
+    # --- Model Rationale & Methodological Assumptions ---
+    story.append(Paragraph("2. FAIR Engine Modeling Rationale & Dataset Citations", heading_style))
+    story.append(Paragraph(
+        "<b>Model Assumptions & Data Calibration:</b><br/>"
+        "• <b>CISA KEV Multiplier (2.5x):</b> Documented assumption scaling Threat Event Frequency (TEF) for vulnerabilities actively exploited in the wild.<br/>"
+        "• <b>CVSS/EPSS Blending (0.4 / 0.6):</b> Documented assumption combining theoretical CVSS severity (40%) with FIRST.org EPSS 30-day exploitation probability (60%).<br/>"
+        "• <b>Loss Magnitude Priors:</b> Calibrated against Verizon DBIR 2026 breach frequencies and IBM Cost of a Data Breach 2024 per-record costs for financial sectors.<br/>"
+        "• <b>SHA-256 Ledger Audit:</b> All snapshot & optimization events are cryptographically recorded in a tamper-evident hash chain.",
+        ParagraphStyle("Assumptions", parent=body_style, fontSize=8, leading=11, textColor=colors.HexColor("#333333"))
+    ))
+    story.append(Spacer(1, 4))
+
     # --- Compliance summary ---
-    story.append(Paragraph("2. Compliance Coverage (mapping only, not certification)", heading_style))
+    story.append(Paragraph("3. Compliance Coverage (mapping only, not certification)", heading_style))
     active = _active_controls(db)
     evaluator = ComplianceEvaluator(active_controls=active)
     fw_rows = [["Framework", "Version", "Coverage", "Mapped", "Partial", "Gaps"]]
@@ -135,7 +147,7 @@ def generate_report_pdf(db: Session, budget_inr: float = 10000000.0) -> bytes:
     story.append(Paragraph(COMPLIANCE_DISCLAIMER, ParagraphStyle("Disc", parent=body_style, fontSize=7.5, textColor=colors.HexColor("#666666"))))
 
     # --- Optimization summary ---
-    story.append(Paragraph(f"3. Recommended Control Portfolio (budget ₹{budget_inr:,.0f})", heading_style))
+    story.append(Paragraph(f"4. Recommended Control Portfolio (budget ₹{budget_inr:,.0f})", heading_style))
     controls = _active_controls(db)
     baseline_eal = latest.eal_inr if latest and latest.eal_inr > 0 else 15000000.0
     result = PuLPOptimizationEngine(baseline_eal_inr=baseline_eal).solve_knapsack(

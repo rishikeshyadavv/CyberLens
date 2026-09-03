@@ -64,6 +64,7 @@ def append_ledger_entry(
 
 
 @router.get("/verify", response_model=LedgerVerifyResponse)
+@router.get("/verify-integrity", response_model=LedgerVerifyResponse)
 def verify_ledger(db: Session = Depends(get_db)):
     """Recomputes the chain and reports whether any entry has been tampered with."""
     return chain.verify_chain(db)

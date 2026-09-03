@@ -1,29 +1,45 @@
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 from typing import Dict, Any
 from sqlalchemy.orm import Session
+
 from app.models.asset import Asset
 from app.models.vulnerability import Vulnerability
 from app.models.control import Control
 from app.models.identity import Identity
 from app.models.ingestion_log import IngestionLog
+from app.models.attack_technique import AttackTechnique
+from app.models.industry_loss_prior import IndustryLossPrior
 from app.ingestion.synthetic_connector import SyntheticTelemetryConnector
 from app.ingestion.nvd_connector import NVDConnector
+from app.ingestion.kev_connector import CISA_KEV_Connector
+from app.ingestion.epss_connector import EPSSConnector
+from app.ingestion.attack_connector import MITREAttackConnector
+from app.risk.risk_calibration import load_calibration_reference
 
 logger = logging.getLogger(__name__)
 
 def run_ingestion_pipeline(db: Session, use_live_nvd: bool = False) -> Dict[str, Any]:
-    """Runs full ingestion pipeline for synthetic telemetry & NVD CVE feed with error handling."""
+    """Runs standardized ingestion pipeline across telemetry, NVD, KEV, EPSS, & MITRE ATT&CK feeds."""
     summary = {
         "assets_ingested": 0,
         "vulnerabilities_ingested": 0,
         "controls_ingested": 0,
         "identities_ingested": 0,
+        "kev_vulnerabilities_matched": 0,
+        "attack_techniques_ingested": 0,
         "default_criticality_flagged": 0,
         "failures": []
     }
 
-    # 1. Ingest Synthetic Telemetry (SIEM / IAM / EDR / CSPM / Controls)
+    # 1. Fetch Real Enrichment Feeds (KEV & EPSS Lookups)
+    kev_connector = CISA_KEV_Connector()
+    kev_lookup = kev_connector.get_kev_lookup(use_live=use_live_nvd)
+
+    epss_connector = EPSSConnector()
+    epss_lookup = epss_connector.get_cached_epss_lookup()
+
+    # 2. Ingest Synthetic Telemetry (SIEM / IAM / EDR / CSPM / Controls)
     synthetic_source = "synthetic_telemetry"
     try:
         synth_connector = SyntheticTelemetryConnector()
@@ -52,21 +68,40 @@ def run_ingestion_pipeline(db: Session, use_live_nvd: bool = False) -> Dict[str,
             if asset_schema.flagged_for_review:
                 summary["default_criticality_flagged"] += 1
 
-        # Ingest Vulnerabilities
+        # Ingest Vulnerabilities (Enriched with KEV & EPSS)
         for vuln_schema in synth_data["vulnerabilities"]:
             if not vuln_schema:
                 continue
             affected_asset_id = None
             if vuln_schema.affected_asset_id and vuln_schema.affected_asset_id in asset_map:
                 affected_asset_id = asset_map[vuln_schema.affected_asset_id]
-                
+
+            cve = vuln_schema.cve_id
+            kev_info = kev_lookup.get(cve, {}) if cve else {}
+            epss_info = epss_connector.get_epss_score(cve, vuln_schema.cvss_score)
+
+            is_kev = kev_info.get("is_kev", False)
+            if is_kev:
+                summary["kev_vulnerabilities_matched"] += 1
+
+            kev_date = None
+            if kev_info.get("date_added"):
+                try:
+                    kev_date = datetime.strptime(kev_info["date_added"], "%Y-%m-%d").date()
+                except Exception:
+                    pass
+
             vuln_obj = Vulnerability(
-                cve_id=vuln_schema.cve_id,
+                cve_id=cve,
                 title=vuln_schema.title,
                 description=vuln_schema.description,
                 severity=vuln_schema.severity,
                 cvss_score=vuln_schema.cvss_score,
-                epss_score=vuln_schema.epss_score,
+                epss_score=epss_info["epss_score"],
+                epss_percentile=epss_info["epss_percentile"],
+                is_kev=is_kev,
+                kev_date_added=kev_date,
+                cwe_id=vuln_schema.cwe_id,
                 affected_asset_id=affected_asset_id,
                 source=vuln_schema.source,
                 raw_data=vuln_schema.raw_data,
@@ -120,21 +155,11 @@ def run_ingestion_pipeline(db: Session, use_live_nvd: bool = False) -> Dict[str,
 
     except Exception as e:
         db.rollback()
-        error_msg = f"Synthetic ingestion failed: {str(e)}"
+        error_msg = f"Synthetic telemetry ingestion failed: {str(e)}"
         logger.error(error_msg)
         summary["failures"].append({"source": synthetic_source, "reason": str(e)})
-        log_entry = IngestionLog(
-            source=synthetic_source,
-            status="FAILURE",
-            records_processed=0,
-            records_failed=1,
-            reason=str(e),
-            timestamp=datetime.now(timezone.utc)
-        )
-        db.add(log_entry)
-        db.commit()
 
-    # 2. Ingest NVD/CVE Feed
+    # 3. Ingest NVD/CVE Feed
     nvd_source = "nvd_cve"
     try:
         nvd_connector = NVDConnector()
@@ -144,13 +169,32 @@ def run_ingestion_pipeline(db: Session, use_live_nvd: bool = False) -> Dict[str,
         for vuln_schema in nvd_vulns:
             if not vuln_schema:
                 continue
+            cve = vuln_schema.cve_id
+            kev_info = kev_lookup.get(cve, {}) if cve else {}
+            epss_info = epss_connector.get_epss_score(cve, vuln_schema.cvss_score)
+
+            is_kev = kev_info.get("is_kev", False)
+            if is_kev:
+                summary["kev_vulnerabilities_matched"] += 1
+
+            kev_date = None
+            if kev_info.get("date_added"):
+                try:
+                    kev_date = datetime.strptime(kev_info["date_added"], "%Y-%m-%d").date()
+                except Exception:
+                    pass
+
             vuln_obj = Vulnerability(
-                cve_id=vuln_schema.cve_id,
+                cve_id=cve,
                 title=vuln_schema.title,
                 description=vuln_schema.description,
                 severity=vuln_schema.severity,
                 cvss_score=vuln_schema.cvss_score,
-                epss_score=vuln_schema.epss_score,
+                epss_score=epss_info["epss_score"],
+                epss_percentile=epss_info["epss_percentile"],
+                is_kev=is_kev,
+                kev_date_added=kev_date,
+                cwe_id=vuln_schema.cwe_id,
                 source=vuln_schema.source,
                 raw_data=vuln_schema.raw_data,
             )
@@ -175,15 +219,39 @@ def run_ingestion_pipeline(db: Session, use_live_nvd: bool = False) -> Dict[str,
         error_msg = f"NVD ingestion failed: {str(e)}"
         logger.error(error_msg)
         summary["failures"].append({"source": nvd_source, "reason": str(e)})
-        log_entry = IngestionLog(
-            source=nvd_source,
-            status="FAILURE",
-            records_processed=0,
-            records_failed=1,
-            reason=str(e),
-            timestamp=datetime.now(timezone.utc)
-        )
-        db.add(log_entry)
+
+    # 4. Ingest MITRE ATT&CK STIX Techniques
+    try:
+        attack_connector = MITREAttackConnector()
+        techs = attack_connector.get_normalized_techniques(use_live=False)
+        for tech in techs:
+            existing = db.query(AttackTechnique).filter(AttackTechnique.technique_id == tech["technique_id"]).first()
+            if not existing:
+                db.add(AttackTechnique(**tech))
+                summary["attack_techniques_ingested"] += 1
         db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.warning(f"ATT&CK technique ingestion warning: {e}")
+
+    # 5. Ingest DBIR / IBM Industry Loss Priors
+    try:
+        calib_data = load_calibration_reference()
+        priors = calib_data.get("industry_priors", {})
+        for ind_code, p in priors.items():
+            existing = db.query(IndustryLossPrior).filter(IndustryLossPrior.industry == ind_code).first()
+            if not existing:
+                db.add(IndustryLossPrior(
+                    industry=ind_code,
+                    attack_pattern="GENERAL",
+                    frequency_pct=float(p.get("annual_breach_probability", 0.35)),
+                    avg_cost_per_record=float(p.get("avg_cost_per_record_inr", 15000.0)),
+                    source=str(p.get("source", "DBIR/IBM")),
+                    source_year=int(p.get("source_year", 2024))
+                ))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.warning(f"Industry priors ingestion warning: {e}")
 
     return summary
