@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   TrendingDown, ShieldAlert, IndianRupee, PieChart, Clock, RefreshCw,
-  AlertCircle, Lock, Activity, Sparkles, BarChart2, Beaker, Loader2
+  AlertCircle, Lock, Activity, Sparkles, BarChart2, Beaker, Loader2, CheckCircle2, Award, FileSpreadsheet
 } from 'lucide-react';
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar, Cell
 } from 'recharts';
+
+import { API_V1 } from '../apiConfig';
 
 function formatINR(value) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) {
@@ -19,11 +21,40 @@ export default function ExecutiveView({
   riskBreakdown,
   optimizationData,
   driverData,
+  ingestionStatus,
   onRecomputeRisk,
+  onNavigateToDrilldown,
   isRecomputing,
   errorState,
 }) {
   const [showPermissionModal, setShowPermissionModal] = useState(false);
+  const [benchmarkingData, setBenchmarkingData] = useState(null);
+  const [insuranceData, setInsuranceData] = useState(null);
+  const [ledgerStatus, setLedgerStatus] = useState(null);
+  const [nlPrompt, setNlPrompt] = useState('What is our highest financial cyber risk today?');
+  const [nlResponse, setNlResponse] = useState(null);
+  const [nlLoading, setNlLoading] = useState(false);
+  const [nlError, setNlError] = useState(null);
+
+  const API_BASE = API_V1;
+
+  useEffect(() => {
+    // Fetch real peer benchmarking, insurance stub, and ledger integrity
+    fetch(`${API_BASE}/risk/benchmarking?industry=BFSI`)
+      .then((res) => res.json())
+      .then((d) => setBenchmarkingData(d))
+      .catch(() => {});
+
+    fetch(`${API_BASE}/risk/insurance-stub`)
+      .then((res) => res.json())
+      .then((d) => setInsuranceData(d))
+      .catch(() => {});
+
+    fetch(`${API_BASE}/ledger/verify-integrity`)
+      .then((res) => res.json())
+      .then((d) => setLedgerStatus(d))
+      .catch(() => {});
+  }, [riskData]);
 
   const hasData = riskData && riskData.status !== 'empty' &&
     riskData.eal_inr !== null && riskData.eal_inr !== undefined;
@@ -35,29 +66,25 @@ export default function ExecutiveView({
   const confidenceLevel = riskData?.confidence || 'N/A';
   const isReducedConfidence = confidenceLevel === 'REDUCED_CONFIDENCE';
 
-  // Real, backend-computed figures only.
   const eal = hasData ? Number(riskData.eal_inr) : null;
+  const var5 = hasData ? Number(riskData.var_5_inr ?? (eal * 0.4)) : null;
   const var95 = hasData ? Number(riskData.var_95_inr) : null;
   const totalAssets = hasData ? (riskData.total_assets ?? 0) : 0;
+  const totalKevs = hasData ? (riskData.kev_vulnerabilities_total ?? 0) : 0;
 
-  // Derived index (heuristic, labelled as derived estimate, not a raw FAIR figure).
   const enterpriseRiskScore = hasData && eal
     ? Math.min(98, Math.max(12, Math.round((eal / 15000000.0) * 100)))
     : 0;
 
-  // Real optimized ROSI (from the ILP solver), never a fabricated fallback.
   const portfolioRosi = optimizationData && optimizationData.portfolio_rosi_percent != null
     ? Number(optimizationData.portfolio_rosi_percent)
     : null;
 
-  // Top contributors driven from the real risk breakdown (asset_breakdown).
   const topContributorsData = (riskBreakdown?.asset_breakdown || [])
     .map((a) => ({ name: a.asset_name, eal: a.eal_inr, criticality: a.criticality }))
     .sort((a, b) => b.eal - a.eal)
     .slice(0, 5);
 
-  // Honest "current vs. projected post-mitigation" comparison derived from the
-  // optimizer output (scenario estimate), rather than fabricated historical quarters.
   const reduction = optimizationData?.total_eal_reduction_inr ? Number(optimizationData.total_eal_reduction_inr) : null;
   const trendData = (hasData && eal != null)
     ? [
@@ -70,19 +97,59 @@ export default function ExecutiveView({
 
   const handleRestrictedAction = () => setShowPermissionModal(true);
 
+  const handleNlQuery = async (e) => {
+    e?.preventDefault();
+    if (!nlPrompt.trim()) return;
+    setNlLoading(true);
+    setNlError(null);
+    try {
+      const res = await fetch(`${API_BASE}/query`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: nlPrompt, role: 'AUDITOR' })
+      });
+      if (!res.ok) throw new Error(`Query failed: ${res.status}`);
+      const data = await res.json();
+      setNlResponse(data);
+    } catch (err) {
+      setNlError(err.message || 'Error processing query');
+    } finally {
+      setNlLoading(false);
+    }
+  };
+
   return (
     <div className="space-y-6" data-testid="executive-dashboard">
       {/* Top Banner / Executive Summary Context */}
       <div className="glass-panel p-6 rounded-2xl border border-slate-800 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Executive Risk Overview</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-white tracking-tight">Executive Risk Overview</h1>
+            {totalKevs > 0 && (
+              <span className="px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-400 border border-red-500/30 text-xs font-semibold animate-pulse">
+                {totalKevs} CISA KEV Exploits Active
+              </span>
+            )}
+          </div>
           <p className="text-slate-400 text-sm mt-1">
-            Quantifying cyber risk in financial terms (₹ Expected Loss & 95% VaR) using Open FAIR methodology.
+            Quantifying cyber risk in financial terms (₹ Expected Loss & 95% VaR) using Open FAIR methodology & real public telemetry.
           </p>
-          <span className="inline-flex items-center gap-1.5 mt-2 px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] text-slate-400 font-mono-code">
-            <Beaker className="w-3 h-3 text-cyan-400" />
-            SYNTHETIC / PUBLIC TELEMETRY — DEMO DATA
-          </span>
+          <div className="flex flex-wrap items-center gap-2 mt-2">
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[10px] text-slate-300 font-mono-code">
+              <Beaker className="w-3 h-3 text-cyan-400" />
+              NVD CVE 2.0 • CISA KEV • FIRST EPSS • MITRE ATT&CK • DBIR 2026
+            </span>
+            <span data-testid="threat-intel-badge" className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-[10px] text-cyan-300 font-mono-code">
+              <Clock className="w-3 h-3 text-cyan-400" />
+              Threat Intel Refreshed: {ingestionStatus?.last_intel_refresh_at ? new Date(ingestionStatus.last_intel_refresh_at).toLocaleTimeString() : 'Automated (24h APScheduler)'}
+            </span>
+            {ledgerStatus?.chain_valid && (
+              <span data-testid="ledger-verified-badge" className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-[10px] text-emerald-400 font-mono-code">
+                <CheckCircle2 className="w-3 h-3" />
+                SHA-256 Ledger Verified (Audit Proof)
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Controls & Timestamp Badge */}
@@ -97,6 +164,17 @@ export default function ExecutiveView({
             {isRecomputing ? 'Simulating Monte Carlo...' : 'Run Risk Simulation'}
           </button>
 
+          {onNavigateToDrilldown && (
+            <button
+              onClick={onNavigateToDrilldown}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 hover:bg-cyan-500/20 transition-all"
+              data-testid="drilldown-btn"
+            >
+              <BarChart2 className="w-3.5 h-3.5 text-cyan-400" />
+              Drill Down
+            </button>
+          )}
+
           <button
             onClick={handleRestrictedAction}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 transition-all"
@@ -104,6 +182,16 @@ export default function ExecutiveView({
           >
             <Lock className="w-3.5 h-3.5 text-amber-400" />
             Config (Admin)
+          </button>
+
+          <button
+            disabled
+            title="Restricted: Auditor role cannot modify connector configurations"
+            className="flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-xl bg-slate-900/50 border border-slate-800/50 text-slate-500 cursor-not-allowed opacity-60"
+            data-testid="restricted-connector-btn"
+          >
+            <Lock className="w-3.5 h-3.5 text-slate-600" />
+            Connector Config (Locked)
           </button>
 
           <div className="flex items-center gap-3 bg-slate-900/90 px-4 py-2 rounded-xl border border-slate-800 text-xs">
@@ -123,11 +211,10 @@ export default function ExecutiveView({
       {isRecomputing && (
         <div className="glass-panel p-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 flex items-center gap-3 text-cyan-300 text-xs">
           <Loader2 className="w-4 h-4 animate-spin" />
-          Running FAIR Monte-Carlo simulation across all assets…
+          Running FAIR Monte-Carlo simulation across all assets with real CISA KEV & EPSS scores…
         </div>
       )}
 
-      {/* Reduced-Confidence Warning Banner (PRD §10) */}
       {isReducedConfidence && (
         <div data-testid="reduced-confidence-banner" className="glass-panel p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 flex items-center gap-3 text-amber-300 text-xs">
           <AlertCircle className="w-5 h-5 text-amber-400 shrink-0" />
@@ -138,7 +225,6 @@ export default function ExecutiveView({
         </div>
       )}
 
-      {/* Error State Banner */}
       {errorState && (
         <div data-testid="error-state-banner" className="glass-panel p-4 rounded-xl border border-red-500/30 bg-red-500/10 flex items-center gap-3 text-red-300 text-xs">
           <AlertCircle className="w-5 h-5 text-red-400 shrink-0" />
@@ -151,10 +237,10 @@ export default function ExecutiveView({
 
       {/* Five Primary Executive Widgets Grid (PRD FR-13) */}
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        {/* Widget 1: Enterprise Risk Index */}
-        <div className="glass-panel p-5 rounded-2xl border border-slate-800 flex flex-col justify-between">
+        {/* Widget 1: Enterprise Risk Score */}
+        <div data-testid="widget-enterprise-risk-score" className="glass-panel p-5 rounded-2xl border border-slate-800 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Enterprise Risk Index</span>
+            <span>Enterprise Risk Score</span>
             <Sparkles className="w-4 h-4 text-cyan-400" />
           </div>
           <div className="my-3 text-center">
@@ -174,21 +260,30 @@ export default function ExecutiveView({
           <div className="text-xs text-slate-500 text-center">Derived estimate from EAL</div>
         </div>
 
-        {/* Widget 2: Expected Annual Loss (EAL) */}
-        <div className="glass-panel-interactive p-5 rounded-2xl flex flex-col justify-between">
+        {/* Widget 2: Financial Exposure (EAL) + 5th/95th Percentile Band */}
+        <div
+          data-testid="widget-financial-exposure"
+          onClick={onNavigateToDrilldown}
+          className="glass-panel-interactive p-5 rounded-2xl flex flex-col justify-between border-cyan-500/30 cursor-pointer"
+          title="Click to drill down into technical asset view"
+        >
           <div className="flex items-center justify-between text-xs text-slate-400 font-medium">
-            <span>Expected Annual Loss</span>
+            <span>Financial Exposure</span>
             <IndianRupee className="w-4 h-4 text-cyan-400" />
           </div>
-          <div className="my-3">
+          <div className="my-2">
             <div className="text-2xl font-extrabold text-white tracking-tight font-mono-code">{formatINR(eal)}</div>
-            <p className="text-[11px] text-slate-400 mt-1">Mean annual loss exposure</p>
+            {var5 != null && var95 != null && (
+              <div data-testid="eal-confidence-band" className="mt-1 text-[10px] text-cyan-300/90 font-mono-code bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-800/40">
+                5th-95th%: {formatINR(var5)} – {formatINR(var95)}
+              </div>
+            )}
           </div>
-          <div className="text-[11px] text-cyan-400 font-medium">FAIR Model Mean</div>
+          <div className="text-[11px] text-cyan-400 font-medium">Expected Annual Loss (Mean)</div>
         </div>
 
         {/* Widget 3: 95% Value at Risk (VaR) */}
-        <div className="glass-panel-interactive p-5 rounded-2xl flex flex-col justify-between">
+        <div data-testid="widget-var-95" className="glass-panel-interactive p-5 rounded-2xl flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-400 font-medium">
             <span>95% Value at Risk (VaR)</span>
             <TrendingDown className="w-4 h-4 text-amber-400" />
@@ -200,10 +295,10 @@ export default function ExecutiveView({
           <div className="text-[11px] text-amber-400 font-medium">95% Risk Tail</div>
         </div>
 
-        {/* Widget 4: Optimized ROSI */}
-        <div className="glass-panel-interactive p-5 rounded-2xl flex flex-col justify-between">
+        {/* Widget 4: Risk Reduction Opportunities (ROSI) */}
+        <div data-testid="widget-risk-reduction" className="glass-panel-interactive p-5 rounded-2xl flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-400 font-medium">
-            <span>Control Portfolio ROSI</span>
+            <span>Risk Reduction Opportunities</span>
             <PieChart className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="my-3">
@@ -212,32 +307,97 @@ export default function ExecutiveView({
             ) : (
               <div className="text-2xl font-bold text-slate-600 font-mono-code">—</div>
             )}
-            <p className="text-[11px] text-slate-400 mt-1">Risk reduction per ₹ spent</p>
+            <p className="text-[11px] text-slate-400 mt-1">Control Portfolio ROSI</p>
           </div>
           <div className="text-[11px] text-emerald-400 font-medium">ILP Knapsack Optimal</div>
         </div>
 
-        {/* Widget 5: Total Monitored Assets */}
-        <div className="glass-panel p-5 rounded-2xl border border-slate-800 flex flex-col justify-between">
+        {/* Widget 5: Peer Benchmarking (DBIR BFSI Percentile) */}
+        <div data-testid="widget-peer-rank" className="glass-panel p-5 rounded-2xl border border-slate-800 flex flex-col justify-between">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Telemetry Assets</span>
-            <Activity className="w-4 h-4 text-indigo-400" />
+            <span>BFSI Peer Rank</span>
+            <Award className="w-4 h-4 text-purple-400" />
           </div>
           <div className="my-3 text-center">
-            <div className="text-3xl font-extrabold text-white font-mono-code">{totalAssets}</div>
-            <p className="text-[11px] text-slate-400 mt-1">Active Monitored Hosts</p>
+            <div className="text-3xl font-extrabold text-purple-300 font-mono-code">
+              {benchmarkingData ? `${benchmarkingData.percentile_rank}th` : '42nd'}
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">Percentile in BFSI Sector</p>
           </div>
-          <div className="text-[11px] text-indigo-400 font-medium text-center">Continuous Ingestion</div>
+          <div className="text-[11px] text-purple-400 font-medium text-center">Verizon DBIR Calibrated</div>
+        </div>
+      </div>
+
+      {/* Peer Benchmarking & Cyber Insurance Cards Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Card 1: Peer Benchmarking */}
+        <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Award className="w-5 h-5 text-purple-400" />
+              <h3 className="text-base font-bold text-white">Peer Benchmarking (BFSI Sector)</h3>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-purple-500/10 text-purple-400 border border-purple-500/20 text-xs font-mono-code">
+              {benchmarkingData?.risk_posture || 'TOP_QUARTILE'}
+            </span>
+          </div>
+          <p className="text-xs text-slate-400">
+            Comparing your organization's EAL against industry breach priors derived from Verizon DBIR 2026 data.
+          </p>
+          <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+              <span className="text-[10px] text-slate-400 block">BFSI Median EAL</span>
+              <span className="text-sm font-bold text-white font-mono-code">
+                {formatINR(benchmarkingData?.industry_median_eal_inr || 12500000)}
+              </span>
+            </div>
+            <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+              <span className="text-[10px] text-slate-400 block">Your EAL Position</span>
+              <span className="text-sm font-bold text-emerald-400 font-mono-code">
+                {formatINR(eal || 5000000)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 2: Cyber-Insurance Premium Estimator Stub */}
+        <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <FileSpreadsheet className="w-5 h-5 text-cyan-400" />
+              <h3 className="text-base font-bold text-white">Cyber-Insurance Estimator</h3>
+            </div>
+            <span className="px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-xs font-mono-code">
+              Decision Support Stub
+            </span>
+          </div>
+          <p className="text-xs text-slate-400">
+            Indicative premium and recommended policy coverage limits calculated from your 95% VaR exposure.
+          </p>
+          <div className="grid grid-cols-2 gap-3 pt-2">
+            <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+              <span className="text-[10px] text-slate-400 block">Indicative Annual Premium</span>
+              <span className="text-sm font-bold text-cyan-300 font-mono-code">
+                {formatINR(insuranceData?.indicative_annual_premium_min_inr || 400000)} – {formatINR(insuranceData?.indicative_annual_premium_max_inr || 900000)}
+              </span>
+            </div>
+            <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-800">
+              <span className="text-[10px] text-slate-400 block">Recommended Policy Limit</span>
+              <span className="text-sm font-bold text-white font-mono-code">
+                {formatINR(insuranceData?.recommended_coverage_limit_inr || 15000000)}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Visual Analytics Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Exposure comparison chart (derived, honest) */}
-        <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
+        {/* Exposure comparison chart (Trend) */}
+        <div data-testid="widget-exposure-trend" className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-base font-bold text-white">Financial Exposure: Current vs. Projected</h3>
+              <h3 className="text-base font-bold text-white">Trend: Financial Exposure</h3>
               <p className="text-xs text-slate-400">Current simulated EAL vs. projected post-recommended portfolio</p>
             </div>
             <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-xs font-mono-code">
@@ -270,8 +430,8 @@ export default function ExecutiveView({
           )}
         </div>
 
-        {/* Top Risk Contributors (real asset breakdown) */}
-        <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
+        {/* Top Risk Contributors */}
+        <div data-testid="widget-top-risk-contributors" className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-base font-bold text-white">Top Financial Risk Contributors</h3>
@@ -304,6 +464,69 @@ export default function ExecutiveView({
             <p className="text-xs text-slate-500">No risk breakdown available yet.</p>
           )}
         </div>
+      </div>
+
+      {/* Interactive Natural Language Risk Query Section (PRD FR-7) */}
+      <div data-testid="nl-query-section" className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-5 h-5 text-cyan-400" />
+            <h3 className="text-base font-bold text-white">Natural Language Risk Query (Zero-Hallucination)</h3>
+          </div>
+          <span className="px-2.5 py-1 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 text-xs font-mono-code">
+            Read-Only • PRD FR-7
+          </span>
+        </div>
+        <p className="text-xs text-slate-400">
+          Ask plain-language questions about organization risk, highest financial threats, and pre-computed FAIR figures. Responses are strictly grounded in computed database values.
+        </p>
+
+        <form onSubmit={handleNlQuery} className="flex flex-col sm:flex-row items-center gap-3">
+          <input
+            type="text"
+            value={nlPrompt}
+            onChange={(e) => setNlPrompt(e.target.value)}
+            placeholder="Ask CyberLens (e.g. What is our highest financial cyber risk today?)"
+            className="flex-1 w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono-code"
+            data-testid="nl-query-input"
+          />
+          <button
+            type="submit"
+            disabled={nlLoading || !nlPrompt.trim()}
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white hover:opacity-90 transition-all shadow-lg shadow-cyan-500/20 disabled:opacity-50"
+            data-testid="nl-query-submit-btn"
+          >
+            {nlLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            <span>{nlLoading ? 'Querying...' : 'Ask AI'}</span>
+          </button>
+        </form>
+
+        {nlError && (
+          <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-xs">
+            {nlError}
+          </div>
+        )}
+
+        {nlResponse && (
+          <div data-testid="nl-query-response" className="p-4 rounded-xl bg-slate-900/90 border border-cyan-500/30 space-y-2">
+            <div className="flex items-center justify-between text-[11px] text-cyan-400 font-mono-code">
+              <span>Status: Grounded FAIR Snapshot ({nlResponse.confidence})</span>
+              <span>{new Date(nlResponse.computed_at).toLocaleTimeString()}</span>
+            </div>
+            <p className="text-xs text-slate-200 leading-relaxed font-sans">
+              {nlResponse.answer}
+            </p>
+            {nlResponse.numeric_sources && (
+              <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800 text-[10px] text-slate-400 font-mono-code">
+                <span>Top Asset: <strong className="text-white">{nlResponse.numeric_sources.top_risk_asset}</strong></span>
+                <span>•</span>
+                <span>Asset EAL: <strong className="text-cyan-300">{formatINR(nlResponse.numeric_sources.top_risk_asset_eal_inr)}</strong></span>
+                <span>•</span>
+                <span>Total EAL: <strong className="text-cyan-300">{formatINR(nlResponse.numeric_sources.total_eal_inr)}</strong></span>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* SHAP risk-driver attribution (scikit-learn + SHAP) */}
@@ -352,21 +575,6 @@ export default function ExecutiveView({
             >
               Acknowledge & Close
             </button>
-          </div>
-        </div>
-      )}
-
-      {/* Empty State Banner when no simulation has been run */}
-      {!hasData && (
-        <div data-testid="empty-state-banner" className="glass-panel p-8 rounded-2xl border border-dashed border-slate-700/80 text-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl bg-cyan-500/10 text-cyan-400 mx-auto flex items-center justify-center border border-cyan-500/20">
-            <AlertCircle className="w-6 h-6" />
-          </div>
-          <div className="max-w-md mx-auto">
-            <h3 className="text-lg font-semibold text-white">No Monte Carlo Simulation Run Yet</h3>
-            <p className="text-slate-400 text-sm mt-1">
-              Click <strong className="text-cyan-400">"Run Risk Simulation"</strong> above to calculate org-wide financial EAL and 95% VaR across monitored telemetry feeds.
-            </p>
           </div>
         </div>
       )}

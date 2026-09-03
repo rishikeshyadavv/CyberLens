@@ -34,5 +34,8 @@ HTMLCanvasElement.prototype.getContext = function () {
     transform: () => {},
     rect: () => {},
     clip: () => {},
+    setLineDash: () => {},
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    createLinearGradient: () => ({ addColorStop: () => {} }),
   };
 };

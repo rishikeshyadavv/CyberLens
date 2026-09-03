@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Database, ShieldCheck, Cpu, Layers, Filter, FileText, CheckCircle2,
   AlertTriangle, Download, ArrowRight, X, ShieldAlert, Server,
-  Hash, Lock, RefreshCw, Landmark, Wallet, Globe
+  Hash, Lock, RefreshCw, Landmark, Wallet, Globe, FileSpreadsheet, Share2
 } from 'lucide-react';
+import {
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer
+} from 'recharts';
 import RiskGraph3D from './RiskGraph3D';
 
 const EF_FIELDS = [
@@ -36,10 +39,29 @@ export default function TechnicalDrilldown({
   const [efWeights, setEfWeights] = useState(
     Object.fromEntries(EF_FIELDS.map((f) => [f.key, f.def]))
   );
+  const [investmentCurve, setInvestmentCurve] = useState([]);
+  const [multiBudgetScenarios, setMultiBudgetScenarios] = useState(null);
 
   const assets = riskBreakdown?.asset_breakdown || [];
   const selectedControls = optimizationData?.selected_controls || [];
   const unselectedControls = optimizationData?.unselected_controls || [];
+
+  useEffect(() => {
+    // Fetch real Investment-vs-Risk-Reduction curve and multi-budget comparison
+    fetch('/api/v1/optimization/investment-curve?max_budget=20000000&steps=8')
+      .then((res) => res.json())
+      .then((data) => setInvestmentCurve(data))
+      .catch(() => {});
+
+    fetch('/api/v1/optimization/multi-budget-compare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ budgets: [5000000, 10000000, 20000000] })
+    })
+      .then((res) => res.json())
+      .then((data) => setMultiBudgetScenarios(data))
+      .catch(() => {});
+  }, [budgetInput]);
 
   const setEfWeight = (key, val) => {
     const parsed = Math.min(1, Math.max(0, Number(val) || 0));
@@ -49,10 +71,10 @@ export default function TechnicalDrilldown({
   const subtabs = [
     { id: 'assets', label: 'Asset Drill-Down', icon: Server, testid: 'tab-asset-drilldown' },
     { id: 'topology', label: '3D Risk Topology', icon: Globe, testid: 'tab-3d-topology' },
-    { id: 'fair', label: 'FAIR Parameters', icon: Cpu },
-    { id: 'controls', label: 'ILP Control Knapsack', icon: Wallet },
-    { id: 'compliance', label: 'Compliance Mapping', icon: Landmark },
-    { id: 'ledger', label: 'Tamper-Evidence Ledger', icon: Hash },
+    { id: 'fair', label: 'FAIR Parameters', icon: Cpu, testid: 'tab-fair' },
+    { id: 'controls', label: 'ILP Control Knapsack', icon: Wallet, testid: 'tab-controls' },
+    { id: 'compliance', label: 'Compliance Mapping', icon: Landmark, testid: 'tab-compliance' },
+    { id: 'ledger', label: 'Tamper-Evidence Ledger', icon: Hash, testid: 'tab-ledger' },
   ];
 
   return (
@@ -119,6 +141,11 @@ export default function TechnicalDrilldown({
                           <span className={`px-2 py-0.5 rounded text-[10px] font-mono-code ${asset.criticality === 'CRITICAL' ? 'bg-red-500/10 text-red-400 border border-red-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}`}>
                             {asset.criticality}
                           </span>
+                          {asset.kev_vulnerabilities_count > 0 && (
+                            <span className="px-2 py-0.5 rounded text-[10px] bg-red-500/20 text-red-300 font-semibold font-mono-code">
+                              {asset.kev_vulnerabilities_count} CISA KEV
+                            </span>
+                          )}
                           {asset.flagged_for_review && (
                             <span className="px-2 py-0.5 rounded text-[10px] bg-amber-500/20 text-amber-300 font-mono-code">
                               Review Required (PRD §6.1)
@@ -145,7 +172,7 @@ export default function TechnicalDrilldown({
         </div>
       )}
 
-      {/* Level 2 Asset Detail Drill-Down Modal (real FAIR inputs) */}
+      {/* Level 2 Asset Detail Drill-Down Modal */}
       {selectedAsset && (
         <div data-testid="asset-detail-modal" className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true">
           <div className="glass-panel p-6 rounded-2xl border border-slate-800 max-w-2xl w-full space-y-6 max-h-[90vh] overflow-y-auto">
@@ -178,8 +205,8 @@ export default function TechnicalDrilldown({
                 <div className="font-bold text-cyan-400 mt-1 font-mono-code">{formatINR(selectedAsset.eal_inr)}</div>
               </div>
               <div className="p-3 rounded-xl bg-slate-900 border border-slate-800">
-                <span className="text-slate-500">Vulnerabilities</span>
-                <div className="font-bold text-white mt-1">{selectedAsset.vulnerabilities_count}</div>
+                <span className="text-slate-500">CISA KEV Exploits</span>
+                <div className="font-bold text-red-400 mt-1">{selectedAsset.kev_vulnerabilities_count || 0}</div>
               </div>
             </div>
 
@@ -309,101 +336,172 @@ export default function TechnicalDrilldown({
 
       {/* ---------- CONTROLS ---------- */}
       {activeSubTab === 'controls' && (
-        <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-800 pb-4 gap-4">
-            <div>
-              <h3 className="text-lg font-bold text-white">PuLP ILP Control Selection Knapsack</h3>
-              <p className="text-xs text-slate-400 mt-1">Maximizing financial risk reduction (ΔEAL) subject to a budget ceiling. Only proposed (purchasable) controls are selectable.</p>
+        <div className="space-y-6">
+          <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-6">
+            <div className="flex flex-col md:flex-row md:items-center justify-between border-b border-slate-800 pb-4 gap-4">
+              <div>
+                <h3 className="text-lg font-bold text-white">PuLP ILP Control Selection Knapsack</h3>
+                <p className="text-xs text-slate-400 mt-1">Maximizing financial risk reduction (ΔEAL) subject to a budget ceiling. Only proposed controls are selectable.</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <a
+                  href={`/api/v1/optimization/export/csv?budget=${budgetInput}`}
+                  download
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-cyan-400 hover:bg-slate-800 transition-all font-mono-code"
+                  data-testid="btn-export-csv"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  Export CSV
+                </a>
+                <a
+                  href={`/api/v1/optimization/export/jira?budget=${budgetInput}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-indigo-400 hover:bg-slate-800 transition-all font-mono-code"
+                  data-testid="btn-export-jira"
+                >
+                  <Share2 className="w-3.5 h-3.5" />
+                  Jira Backlog Payload
+                </a>
+                <span className="text-xs text-slate-400">Budget (₹):</span>
+                <input
+                  type="number"
+                  step="500000"
+                  value={budgetInput}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setBudgetInput(val);
+                    onBudgetChange && onBudgetChange(val);
+                  }}
+                  className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-cyan-400 font-mono-code w-36 focus:outline-none focus:border-cyan-500"
+                  data-testid="budget-input"
+                />
+              </div>
             </div>
-            <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-400">Budget Constraint (₹):</span>
-              <input
-                type="number"
-                step="500000"
-                value={budgetInput}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setBudgetInput(val);
-                  onBudgetChange && onBudgetChange(val);
-                }}
-                className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-cyan-400 font-mono-code w-36 focus:outline-none focus:border-cyan-500"
-                data-testid="budget-input"
-              />
-            </div>
+
+            {!optimizationData ? (
+              <p className="text-xs text-slate-500">Loading optimization results…</p>
+            ) : (
+              <div className="space-y-6">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <span className="text-xs text-slate-400">Selected Cost</span>
+                    <div className="text-xl font-bold text-white mt-1 font-mono-code">{formatINR(optimizationData.total_cost_inr)}</div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <span className="text-xs text-slate-400">Net Benefit</span>
+                    <div className="text-xl font-bold text-emerald-400 mt-1 font-mono-code">{formatINR(optimizationData.portfolio_net_benefit_inr)}</div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <span className="text-xs text-slate-400">Portfolio ROSI</span>
+                    <div className="text-xl font-bold text-cyan-400 mt-1 font-mono-code">+{optimizationData.portfolio_rosi_percent}%</div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800">
+                    <span className="text-xs text-slate-400">Initiatives Selected</span>
+                    <div className="text-xl font-bold text-indigo-400 mt-1 font-mono-code">{optimizationData.selected_controls_count}</div>
+                  </div>
+                </div>
+
+                <h4 className="text-sm font-semibold text-white">Selected Controls</h4>
+                {selectedControls.length ? (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="text-slate-400 border-b border-slate-800 text-left">
+                          <th className="py-2 pr-2">Control</th>
+                          <th className="py-2 pr-2">Category</th>
+                          <th className="py-2 pr-2 text-right">Cost (₹)</th>
+                          <th className="py-2 pr-2 text-right">Net Benefit (₹)</th>
+                          <th className="py-2 text-right">B:C</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedControls.map((c) => (
+                          <tr key={c.id} className="border-b border-slate-800/60">
+                            <td className="py-2 pr-2 font-mono-code text-white">{c.name}</td>
+                            <td className="py-2 pr-2">{c.category}</td>
+                            <td className="py-2 pr-2 text-right font-mono-code">{formatINR(c.cost_inr)}</td>
+                            <td className="py-2 pr-2 text-right font-mono-code text-emerald-400">{formatINR(c.net_benefit_inr)}</td>
+                            <td className="py-2 text-right font-mono-code">{c.benefit_to_cost_ratio}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-500">No controls selected at this budget.</p>
+                )}
+
+                {unselectedControls.length > 0 && (
+                  <>
+                    <h4 className="text-sm font-semibold text-white pt-2">Not selected / already implemented</h4>
+                    <div className="space-y-1.5">
+                      {unselectedControls.map((c) => (
+                        <div key={c.id} className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-slate-900/60 border border-slate-800/60">
+                          <span className="font-mono-code text-slate-300">
+                            {c.name} <span className="text-slate-500">({c.status})</span>
+                          </span>
+                          <span className="text-slate-500 font-mono-code">B:C {c.benefit_to_cost_ratio}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                <p className="text-[11px] text-slate-500">{optimizationData.disclaimer}</p>
+              </div>
+            )}
           </div>
 
-          {!optimizationData ? (
-            <p className="text-xs text-slate-500">Loading optimization results…</p>
-          ) : (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800">
-                  <span className="text-xs text-slate-400">Selected Cost</span>
-                  <div className="text-xl font-bold text-white mt-1 font-mono-code">{formatINR(optimizationData.total_cost_inr)}</div>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800">
-                  <span className="text-xs text-slate-400">Net Benefit</span>
-                  <div className="text-xl font-bold text-emerald-400 mt-1 font-mono-code">{formatINR(optimizationData.portfolio_net_benefit_inr)}</div>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800">
-                  <span className="text-xs text-slate-400">Portfolio ROSI</span>
-                  <div className="text-xl font-bold text-cyan-400 mt-1 font-mono-code">+{optimizationData.portfolio_rosi_percent}%</div>
-                </div>
-                <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800">
-                  <span className="text-xs text-slate-400">Initiatives Selected</span>
-                  <div className="text-xl font-bold text-indigo-400 mt-1 font-mono-code">{optimizationData.selected_controls_count}</div>
-                </div>
-              </div>
-
-              <h4 className="text-sm font-semibold text-white">Selected Controls</h4>
-              {selectedControls.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className="text-slate-400 border-b border-slate-800 text-left">
-                        <th className="py-2 pr-2">Control</th>
-                        <th className="py-2 pr-2">Category</th>
-                        <th className="py-2 pr-2 text-right">Cost (₹)</th>
-                        <th className="py-2 pr-2 text-right">Net Benefit (₹)</th>
-                        <th className="py-2 text-right">B:C</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedControls.map((c) => (
-                        <tr key={c.id} className="border-b border-slate-800/60">
-                          <td className="py-2 pr-2 font-mono-code text-white">{c.name}</td>
-                          <td className="py-2 pr-2">{c.category}</td>
-                          <td className="py-2 pr-2 text-right font-mono-code">{formatINR(c.cost_inr)}</td>
-                          <td className="py-2 pr-2 text-right font-mono-code text-emerald-400">{formatINR(c.net_benefit_inr)}</td>
-                          <td className="py-2 text-right font-mono-code">{c.benefit_to_cost_ratio}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+          {/* Investment-vs-Risk-Reduction ROSI Curve (Tier 1 #2) & Multi-budget compare (Tier 2 #4) */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* ROSI Efficient Frontier Line Chart */}
+            <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
+              <h3 className="text-base font-bold text-white">Investment vs Risk Reduction Curve</h3>
+              <p className="text-xs text-slate-400">Efficient Frontier: EAL reduction achievable at varying budget levels</p>
+              {investmentCurve.length ? (
+                <div data-testid="rosi-curve-container" className="h-56 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={investmentCurve}>
+                      <XAxis dataKey="budget_inr" stroke="#64748b" fontSize={10} tickFormatter={(v) => `₹${(v / 1000000).toFixed(0)}M`} />
+                      <YAxis stroke="#64748b" fontSize={10} tickFormatter={(v) => `₹${(v / 1000000).toFixed(1)}M`} />
+                      <Tooltip
+                        contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '12px', fontSize: '11px' }}
+                        formatter={(val) => [formatINR(val), 'Risk Reduction']}
+                      />
+                      <Line type="monotone" dataKey="total_eal_reduction_inr" stroke="#10b981" strokeWidth={2.5} dot={{ fill: '#10b981' }} />
+                    </LineChart>
+                  </ResponsiveContainer>
                 </div>
               ) : (
-                <p className="text-xs text-slate-500">No controls selected at this budget.</p>
+                <p className="text-xs text-slate-500">Loading curve data…</p>
               )}
-
-              {unselectedControls.length > 0 && (
-                <>
-                  <h4 className="text-sm font-semibold text-white pt-2">Not selected / already implemented</h4>
-                  <div className="space-y-1.5">
-                    {unselectedControls.map((c) => (
-                      <div key={c.id} className="flex items-center justify-between text-xs p-2.5 rounded-lg bg-slate-900/60 border border-slate-800/60">
-                        <span className="font-mono-code text-slate-300">
-                          {c.name} <span className="text-slate-500">({c.status})</span>
-                        </span>
-                        <span className="text-slate-500 font-mono-code">B:C {c.benefit_to_cost_ratio}</span>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-
-              <p className="text-[11px] text-slate-500">{optimizationData.disclaimer}</p>
             </div>
-          )}
+
+            {/* Multi-Budget Scenario Comparison Table */}
+            <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-4">
+              <h3 className="text-base font-bold text-white">Multi-Budget Side-by-Side Comparison</h3>
+              <p className="text-xs text-slate-400">Comparing ₹50L vs ₹1Cr vs ₹2Cr security investment scenarios</p>
+              {multiBudgetScenarios?.scenarios ? (
+                <div data-testid="multi-budget-scenarios" className="space-y-3">
+                  {multiBudgetScenarios.scenarios.map((sc, idx) => (
+                    <div key={idx} className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-bold text-white font-mono-code">{formatINR(sc.budget_inr)} Budget</span>
+                        <div className="text-[11px] text-slate-400 mt-0.5">{sc.selected_controls_count} controls selected</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-bold text-emerald-400 font-mono-code">+{sc.portfolio_rosi_percent}% ROSI</div>
+                        <div className="text-[10px] text-cyan-300 font-mono-code">EAL ↓ {formatINR(sc.total_eal_reduction_inr)}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">Loading comparison scenarios…</p>
+              )}
+            </div>
+          </div>
         </div>
       )}
 

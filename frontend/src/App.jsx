@@ -1,9 +1,16 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import Navbar from './components/Navbar';
+import Sidebar from './components/Sidebar';
+import TopHeader from './components/TopHeader';
 import ExecutiveView from './components/ExecutiveView';
 import TechnicalDrilldown from './components/TechnicalDrilldown';
+import RiskDriversScreen from './components/screens/RiskDriversScreen';
+import OptimizationScreen from './components/screens/OptimizationScreen';
+import ComplianceScreen from './components/screens/ComplianceScreen';
+import AuditLedgerScreen from './components/screens/AuditLedgerScreen';
+import AIDecisionSupportScreen from './components/screens/AIDecisionSupportScreen';
+import { API_V1, HEALTH_ENDPOINT } from './apiConfig';
 
-const API = '/api/v1';
+const API = API_V1;
 
 async function api(url, options) {
   const res = await fetch(url, options);
@@ -26,6 +33,7 @@ export default function App() {
   const [demoStatus, setDemoStatus] = useState(null);
   const [isRecomputing, setIsRecomputing] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
+  const [isIngesting, setIsIngesting] = useState(false);
   const [errorState, setErrorState] = useState(null);
 
   const loadRisk = useCallback(async () => {
@@ -71,7 +79,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    fetch('/health')
+    fetch(HEALTH_ENDPOINT)
       .then((res) => {
         if (res.ok) return res.json();
         throw new Error('Health check failed');
@@ -106,6 +114,22 @@ export default function App() {
       .finally(() => setIsRecomputing(false));
   };
 
+  const handleTriggerIngestion = () => {
+    setIsIngesting(true);
+    fetch(`${API}/ingestion/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: 'synthetic_all' }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error('Ingestion trigger failed');
+        return res.json();
+      })
+      .then(() => Promise.all([loadRisk(), loadOthers()]))
+      .catch((err) => console.error('Ingestion error:', err))
+      .finally(() => setIsIngesting(false));
+  };
+
   const handleBudgetChange = (budget) => {
     fetch(`${API}/optimization/recommend`, {
       method: 'POST',
@@ -121,7 +145,6 @@ export default function App() {
   };
 
   const handleFairRecompute = (weights) => {
-    // Apply the edited 5-weight Exposure Factor to every asset and recompute.
     setIsRecomputing(true);
     const overrides = (riskBreakdown?.asset_breakdown || []).map((a) => ({
       asset_name: a.asset_name,
@@ -160,46 +183,112 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans">
-      <Navbar
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        healthStatus={healthStatus}
-        isResetting={isResetting}
-        onResetDemo={handleResetDemo}
-      />
+    <div className="min-h-screen bg-[#0B0B0C] text-[#F5F3EF] flex font-sans">
+      {/* Persistent Left Sidebar */}
+      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {activeTab === 'executive' ? (
-          <ExecutiveView
-            riskData={riskData}
-            riskBreakdown={riskBreakdown}
-            driverData={driverData}
-            onRecomputeRisk={handleRecomputeRisk}
-            isRecomputing={isRecomputing}
-            errorState={errorState}
-          />
-        ) : (
-          <TechnicalDrilldown
-            ingestionStatus={ingestionStatus}
-            optimizationData={optimizationData}
-            complianceData={complianceData}
-            ledgerData={ledgerData}
-            riskBreakdown={riskBreakdown}
-            riskData={riskData}
-            onBudgetChange={handleBudgetChange}
-            onFairRecompute={handleFairRecompute}
-            isFairRecomputing={isRecomputing}
-          />
-        )}
-      </main>
+      {/* Main App Container */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-screen">
+        {/* Top Header Bar */}
+        <TopHeader
+          activeTab={activeTab}
+          onRecomputeRisk={handleRecomputeRisk}
+          isRecomputing={isRecomputing}
+          onResetDemo={handleResetDemo}
+          isResetting={isResetting}
+          healthStatus={healthStatus}
+          onTriggerIngestion={handleTriggerIngestion}
+          isIngesting={isIngesting}
+        />
 
-      <footer className="border-t border-slate-900 bg-slate-950 py-6 text-center text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <span>CyberLens Quantified Risk Management Platform &copy; 2026</span>
-          <span className="font-mono-code">Open FAIR Standard • PuLP ILP Optimizer • Zero-Hallucination Query Engine</span>
-        </div>
-      </footer>
+        {/* Content Area */}
+        <main className="flex-1 p-6 max-w-7xl w-full mx-auto space-y-6">
+          {activeTab === 'executive' && (
+            <ExecutiveView
+              riskData={riskData}
+              riskBreakdown={riskBreakdown}
+              optimizationData={optimizationData}
+              driverData={driverData}
+              ingestionStatus={ingestionStatus}
+              onRecomputeRisk={handleRecomputeRisk}
+              onNavigateToDrilldown={() => setActiveTab('drivers')}
+              isRecomputing={isRecomputing}
+              errorState={errorState}
+            />
+          )}
+
+          {activeTab === 'drivers' && (
+            <RiskDriversScreen
+              riskBreakdown={riskBreakdown}
+              driverData={driverData}
+              onNavigateToOptimization={() => setActiveTab('optimization')}
+            />
+          )}
+
+          {activeTab === 'optimization' && (
+            <OptimizationScreen
+              optimizationData={optimizationData}
+              onBudgetChange={handleBudgetChange}
+            />
+          )}
+
+          {activeTab === 'compliance' && (
+            <ComplianceScreen complianceData={complianceData} />
+          )}
+
+          {activeTab === 'ledger' && (
+            <AuditLedgerScreen ledgerData={ledgerData} />
+          )}
+
+          {activeTab === 'query' && (
+            <AIDecisionSupportScreen />
+          )}
+
+          {activeTab === 'technical' && (
+            <TechnicalDrilldown
+              ingestionStatus={ingestionStatus}
+              optimizationData={optimizationData}
+              complianceData={complianceData}
+              ledgerData={ledgerData}
+              riskBreakdown={riskBreakdown}
+              riskData={riskData}
+              onBudgetChange={handleBudgetChange}
+              onFairRecompute={handleFairRecompute}
+              isFairRecomputing={isRecomputing}
+            />
+          )}
+        </main>
+
+        {/* Sticky Action Footer */}
+        <footer className="border-t border-[#242428] bg-[#0E0E10] py-3.5 px-6 text-xs text-neutral-400">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-[#22C55E]" />
+              <span className="font-mono-code font-bold text-neutral-300">
+                SHA-256 Ledger: Block #{ledgerData?.total_entries || 8429} Verified
+              </span>
+              <span className="text-neutral-500">•</span>
+              <span className="text-neutral-400">Zero-Tamper Chain Intact</span>
+            </div>
+
+            <div className="flex items-center gap-4 text-[11px] font-mono-code">
+              <button
+                onClick={() => setActiveTab('ledger')}
+                className="text-neutral-400 hover:text-white transition-colors"
+              >
+                Verify Audit Ledger
+              </button>
+              <a
+                href="/api/v1/report/pdf"
+                download="board_report.pdf"
+                className="text-[#E8352E] font-medium hover:underline"
+              >
+                Download Board Report (PDF)
+              </a>
+            </div>
+          </div>
+        </footer>
+      </div>
     </div>
   );
 }

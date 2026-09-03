@@ -141,4 +141,39 @@ describe('CyberLens Dashboard App', () => {
     expect(await screen.findByTestId('3d-topology-container')).toBeInTheDocument();
     expect(screen.getByText('3D Risk Topology Network')).toBeInTheDocument();
   });
+
+  it('navigates across all 6 dedicated Stitch screens', async () => {
+    render(<App />);
+
+    // 1. Risk Drivers (SHAP)
+    const driversTab = screen.getByTestId('tab-drivers');
+    fireEvent.click(driversTab);
+    expect(await screen.findByText(/Asset Inventory & SHAP Attribution/i)).toBeInTheDocument();
+    expect(screen.getByText(/Threat Event Frequency/i)).toBeInTheDocument();
+
+    // 2. Optimization (ILP Knapsack)
+    const optTab = screen.getByTestId('tab-optimization');
+    fireEvent.click(optTab);
+    expect(await screen.findByText(/Security Capital Allocation/i)).toBeInTheDocument();
+    expect(screen.getByText(/Efficient Frontier/i)).toBeInTheDocument();
+
+    // 3. Compliance Mapping
+    const compTab = screen.getByTestId('tab-compliance');
+    fireEvent.click(compTab);
+    expect(await screen.findByText(/ISO\/IEC 27001:2022/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/SEBI CSCRF 2023/i).length).toBeGreaterThan(0);
+
+    // 4. Audit Ledger
+    const ledgerTab = screen.getByTestId('tab-ledger');
+    fireEvent.click(ledgerTab);
+    expect(await screen.findByText(/Full Hash Chain Integrity/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Verify Full Chain/i })).toBeInTheDocument();
+
+    // 5. AI Decision Support (NL Query)
+    const queryTab = screen.getByTestId('tab-query');
+    fireEvent.click(queryTab);
+    expect(await screen.findByText(/Zero-Hallucination Guardrail Active/i)).toBeInTheDocument();
+    expect(screen.getByText(/Simulate What-If Scenario/i)).toBeInTheDocument();
+  });
 });
+
