@@ -1,19 +1,47 @@
 # CyberLens — Quantitative Cyber Risk Quantification & Budget Optimizer
 
+[![Vercel Deployment](https://img.shields.io/badge/Frontend-Vercel%20Live-brightgreen?logo=vercel&logoColor=white)](https://cyberlenss.vercel.app/)
+[![Render Deployment](https://img.shields.io/badge/Backend-Render%20Live-46E3B7?logo=render&logoColor=white)](https://cyberlens-backend-qpcz.onrender.com/health)
+[![API Docs](https://img.shields.io/badge/API-Swagger%20Docs-blue?logo=fastapi&logoColor=white)](https://cyberlens-backend-qpcz.onrender.com/docs)
+[![Python](https://img.shields.io/badge/Python-3.11%2B-blue?logo=python&logoColor=white)](https://www.python.org/)
+[![React](https://img.shields.io/badge/React-18.2-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TailwindCSS](https://img.shields.io/badge/Tailwind-CSS-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
+[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
+> **Live Application URL**: [https://cyberlenss.vercel.app/](https://cyberlenss.vercel.app/)  
+> **Live API Backend URL**: [https://cyberlens-backend-qpcz.onrender.com/](https://cyberlens-backend-qpcz.onrender.com/)  
+> **Interactive Swagger Documentation**: [https://cyberlens-backend-qpcz.onrender.com/docs](https://cyberlens-backend-qpcz.onrender.com/docs)  
+> **Health Check**: [https://cyberlens-backend-qpcz.onrender.com/health](https://cyberlens-backend-qpcz.onrender.com/health)
+
 CyberLens quantifies financial cyber risk in **₹ Expected Annual Loss (EAL)** and **95% Value at Risk (VaR)** using the Open FAIR standard and Monte Carlo simulation (NumPy/SciPy), replacing qualitative Low/Medium/High labels. It recommends a budget-constrained portfolio of security controls using Integer Linear Programming (PuLP ILP / Knapsack) that maximizes risk reduction per rupee (ROSI %), maps posture across 5 major compliance frameworks, provides a zero-hallucination read-only natural language decision support layer, attributes risk drivers via SHAP ML explainability, and enforces audit integrity through a SHA-256 tamper-evident hash chain ledger.
 
 ---
 
 ## 📋 Table of Contents
 
-1. [What is CyberLens?](#-what-is-cyberlens)
-2. [Why CyberLens? (The Financial Cyber Risk Imperative)](#-why-cyberlens-the-financial-cyber-risk-imperative)
-3. [Core Capabilities & System Architecture](#-core-capabilities--system-architecture)
-4. [Cross-Platform Compatibility (macOS, Linux, Windows)](#-cross-platform-compatibility-macos-linux-windows)
-5. [How to Use — Quickstart & End-to-End Demo Guide](#-how-to-use--quickstart--end-to-end-demo-guide)
-6. [Exhaustive Repository Architecture & File Interconnection Map](#-exhaustive-repository-architecture--file-interconnection-map)
-7. [Verification & Testing Commands](#-verification--testing-commands)
-8. [License & Disclaimers](#-license--disclaimers)
+1. [Live Cloud Deployment (Production)](#-live-cloud-deployment-production)
+2. [What is CyberLens?](#-what-is-cyberlens)
+3. [Why CyberLens? (The Financial Cyber Risk Imperative)](#-why-cyberlens-the-financial-cyber-risk-imperative)
+4. [Core Capabilities & System Architecture](#-core-capabilities--system-architecture)
+5. [Cross-Platform Compatibility (macOS, Linux, Windows)](#-cross-platform-compatibility-macos-linux-windows)
+6. [How to Use — Quickstart & End-to-End Demo Guide](#-how-to-use--quickstart--end-to-end-demo-guide)
+7. [Exhaustive Repository Architecture & File Interconnection Map](#-exhaustive-repository-architecture--file-interconnection-map)
+8. [Verification & Testing Commands](#-verification--testing-commands)
+9. [License & Disclaimers](#-license--disclaimers)
+
+---
+
+## 🌐 Live Cloud Deployment (Production)
+
+CyberLens is live and deployed in production across **Vercel** and **Render**:
+
+| Tier | Platform | Live URL | Description |
+| :--- | :--- | :--- | :--- |
+| **Frontend** | **Vercel** | [https://cyberlenss.vercel.app/](https://cyberlenss.vercel.app/) | React 18 + Tailwind + Recharts + Vercel Speed Insights with responsive 6-screen UI |
+| **Backend** | **Render** | [https://cyberlens-backend-qpcz.onrender.com/](https://cyberlens-backend-qpcz.onrender.com/) | FastAPI (Python 3.11) Open FAIR Monte Carlo simulation & PuLP ILP solver |
+| **Database** | **Render PostgreSQL** | Managed Cloud DB | PostgreSQL storing assets, vulnerabilities, EPSS scores, MITRE ATT&CK, and audit logs |
+| **API Docs** | **Swagger UI** | [https://cyberlens-backend-qpcz.onrender.com/docs](https://cyberlens-backend-qpcz.onrender.com/docs) | Interactive OpenAPI interactive testing interface |
+| **Health Check** | **Render** | [https://cyberlens-backend-qpcz.onrender.com/health](https://cyberlens-backend-qpcz.onrender.com/health) | Live JSON health check verifying service & database connectivity |
 
 ---
 
@@ -218,20 +246,19 @@ The table below documents **every file and directory in the repository**, explai
 | `backend/tests/test_routers.py` | Integration tests for all domain FastAPI endpoints. | Verifies router status codes, response schemas, and error handling. |
 | `backend/tests/test_ai_decision_support.py` | Unit tests for zero-hallucination numeric accuracy, non-mutating simulation, and Auditor RBAC. | Verifies query accuracy, simulation isolation, and HTTP 403 Forbidden responses. |
 | `backend/tests/test_addendum_features.py` | Unit tests for SHAP driver attribution, SHA-256 hash-chain verification, PDF export, and demo seed. | Verifies Addendum v2 features. |
-| `frontend/Dockerfile` | Multi-stage Docker build for React Vite app using Nginx alpine web server. | Compiles frontend assets and serves production bundle via Nginx. |
-| `frontend/nginx.conf` | Nginx web server configuration with API reverse proxy to backend service. | Proxies `/api/v1/*` requests from frontend to FastAPI backend container. |
-| `frontend/package.json` | Node.js dependencies (`react`, `tailwindcss`, `recharts`, `lucide-react`, `vitest`). | Manages frontend packages and test/build scripts (`npm run test`, `npm run build`). |
-| `frontend/vite.config.js` | Vite build tool configuration with API proxy forwarding to `localhost:8000`. | Configures dev server proxy and Vitest test environment settings. |
-| `frontend/index.html` | HTML template entry point for React single-page application. | Mounts root React element (`App.jsx`). |
-| `frontend/src/main.jsx` | React DOM initialization script loading Tailwind styles and mounting `App`. | Entry execution point for React client runtime. |
-| `frontend/src/index.css` | Global CSS styling importing Tailwind directives and custom dark glassmorphic styles. | Provides UI layout styling, glass-panel effects, and animations. |
-| `frontend/src/App.jsx` | Master React component managing tab navigation, API state, and global layout. | Renders `Navbar`, `ExecutiveView`, `TechnicalDrilldown`, and Audit Ledger Modal. |
-| `frontend/src/App.test.jsx` | Vitest test suite for UI rendering, reduced-confidence state, permission-denied modal, and asset drilldown. | Verifies frontend UI states and 2-level technical drilldown. |
-| `frontend/src/components/Navbar.jsx` | Navigation header displaying logo, Executive/Technical tabs, and Audit Ledger button. | Handles view switching and triggers the audit ledger modal. |
-| `frontend/src/components/ExecutiveView.jsx` | Executive Dashboard component featuring 5 primary widgets, Recharts charts, and state banners. | Displays Enterprise Risk Index, EAL ₹, 95% VaR ₹, ROSI %, Risk Trend, and Top Contributors. |
-| `frontend/src/components/TechnicalDrilldown.jsx` | Technical Drill-Down component supporting 2-level asset drilldown, FAIR parameters, ILP knapsack, and compliance. | Analyst-oriented view providing deep technical asset/vulnerability exploration. |
-| `frontend/src/test/setup.js` | Vitest setup file mocking browser globals (e.g. `ResizeObserver` mock for Recharts). | Configures JSDOM environment for React component testing. |
-| `docs related to build/` | Folder containing reference documentation (`CyberLens_PRD.pdf`, `SIH Addendum v2`, pitch deck). | Provides authoritative product specifications and architecture rules. |
+| `frontend/src/apiConfig.js` | Centralized API client base URL resolver supporting `VITE_API_URL` and relative paths. | Connects frontend to Render backend or local Vite proxy. |
+| `frontend/src/components/Sidebar.jsx` | Persistent left navigation sidebar across all 6 core modules with engine status indicators. | Implements Stitch near-black theme navigation. |
+| `frontend/src/components/TopHeader.jsx` | Top application header with simulation trigger, ingestion trigger, API status, and CISO profile. | Provides global quick action CTAs. |
+| `frontend/src/components/ExecutiveView.jsx` | Executive Dashboard component featuring 4 primary KPI cards, Recharts charts, and state banners. | Displays Enterprise Risk Index, EAL ₹, 95% VaR ₹, ROSI %, Risk Trend, and Top Contributors. |
+| `frontend/src/components/screens/RiskDriversScreen.jsx` | Searchable asset inventory table and SHAP waterfall attribution panel with 3D topology toggle. | Explains risk drivers (threat frequency, EPSS, criticality). |
+| `frontend/src/components/screens/OptimizationScreen.jsx` | Interactive capital budget slider, funded/unfunded control cards, and Efficient Frontier curve. | Visualizes PuLP knapsack control allocation and ROSI %. |
+| `frontend/src/components/screens/ComplianceScreen.jsx` | 5 framework compliance cards with circular SVG progress rings and CSV evidence export table. | Tracks ISO 27001, NIST CSF 2.0, CIS, RBI, and SEBI CSCRF. |
+| `frontend/src/components/screens/AuditLedgerScreen.jsx` | SHA-256 cryptographic chain integrity banner and vertical linked block timeline. | Provides audit integrity verification without blockchain overhead. |
+| `frontend/src/components/screens/AIDecisionSupportScreen.jsx` | Zero-hallucination read-only natural language query chat and What-If scenario simulator. | Strictly grounded query engine over pre-computed distributions. |
+| `frontend/src/components/TechnicalDrilldown.jsx` | Technical Drill-Down component supporting 2-level asset drilldown and FAIR parameters. | Analyst-oriented view providing deep technical asset/vulnerability exploration. |
+| `frontend/vercel.json` | Vercel configuration for SPA client routing and rewrites. | Routes all browser requests to `index.html`. |
+| `render.yaml` | Render Blueprint Infrastructure as Code defining FastAPI service and PostgreSQL database. | Automatically provisions cloud services on Render. |
+| `vercel.json` | Root Vercel monorepo routing configuration. | Builds `./frontend` directly from GitHub repository. |
 
 ---
 
@@ -252,7 +279,7 @@ From the repository root or `backend/` directory:
 ```bash
 pytest
 ```
-*Expected Output:* **37 passed** in ~3.5s.
+*Expected Output:* **50 passed** in ~5.2s.
 
 #### 2. Frontend Test Suite (`vitest`) & Production Build
 From the `frontend/` directory:
@@ -261,7 +288,7 @@ cd frontend
 npm run test
 npm run build
 ```
-*Expected Output:* **4 passed** in Vitest; Vite build completes cleanly with zero errors.
+*Expected Output:* **6 passed** in Vitest; Vite build completes cleanly in ~5.8s with zero errors.
 
 ---
 
